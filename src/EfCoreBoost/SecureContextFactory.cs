@@ -55,7 +55,8 @@ namespace EfCore.Boost
                 migrationAssembly,
                 dbCfg.RetryCount ?? 5,
                 dbCfg.MaxRetryDelaySeconds ?? 30,
-                dbCfg.CommandTimeoutSeconds ?? 60
+                dbCfg.CommandTimeoutSeconds ?? 60,
+                dbCfg
              );
         }
 
@@ -90,6 +91,7 @@ namespace EfCore.Boost
         /// <param name="retryCount">The maximum number of retry attempts for transient failures (SQL Server only).</param>
         /// <param name="maxRetryDelaySeconds">The maximum delay between retry attempts (SQL Server only).</param>
         /// <param name="commandTimeoutSeconds">The command timeout in seconds. Set to null to skip explicit setting.</param>
+        /// <param name="dbCfg">Optional <see cref="DbConnectionInfo"/> for additional settings like compatibility level or server version.</param>
         /// <returns>A new instance of <typeparamref name="T"/>.</returns>
         /// <exception cref="ArgumentException">Thrown if Azure authentication parameters are incomplete.</exception>
         /// <exception cref="Exception">Thrown if the provider is unknown or the <see cref="DbContext"/> instance cannot be created.</exception>
@@ -105,7 +107,8 @@ namespace EfCore.Boost
            string? migrationAssembly = null,
            int retryCount = 5,             // intended for azure only
            int maxRetryDelaySeconds = 30,  // intended for azure only
-           int? commandTimeoutSeconds = 60 //Set null to skip.
+           int? commandTimeoutSeconds = 60, //Set null to skip.
+           DbConnectionInfo? dbCfg = null
         )
         where T : DbContext
         {
@@ -145,8 +148,11 @@ namespace EfCore.Boost
                         if (commandTimeoutSeconds is { } to) sql.CommandTimeout(to);
                         if (!string.IsNullOrWhiteSpace(migrationAssembly))
                             sql.MigrationsAssembly(migrationAssembly);
+                        if (dbCfg?.MaxBatchSize is { } mbs) sql.MaxBatchSize(mbs);
+                        if (dbCfg?.SqlServerCompatibilityLevel is { } cl) sql.UseCompatibilityLevel(cl);
+
                         // Auto-enable retries for Azure SQL unless explicitly disabled.
-                        var shouldEnableRetries = useAzure && retryCount > 0;
+                        var shouldEnableRetries = (dbCfg?.RetryEnabled ?? useAzure) && retryCount > 0;
                         if (shouldEnableRetries)
                         {
                             sql.EnableRetryOnFailure(
@@ -162,16 +168,58 @@ namespace EfCore.Boost
                     {
                         if (!string.IsNullOrWhiteSpace(migrationAssembly))
                             npgsql.MigrationsAssembly(migrationAssembly);
+                        if (commandTimeoutSeconds is { } to) npgsql.CommandTimeout(to);
+                        if (dbCfg?.MaxBatchSize is { } mbs) npgsql.MaxBatchSize(mbs);
+
+                        var shouldEnableRetries = dbCfg?.RetryEnabled == true && retryCount > 0;
+                        if (shouldEnableRetries)
+                        {
+                            npgsql.EnableRetryOnFailure(
+                                maxRetryCount: retryCount,
+                                maxRetryDelay: TimeSpan.FromSeconds(maxRetryDelaySeconds),
+                                errorCodesToAdd: null
+                            );
+                        }
                     });
+                    // Apply version separately if provided
+                    if (!string.IsNullOrWhiteSpace(dbCfg?.PostgresServerVersion))
+                    {
+                        optionsBuilder.UseNpgsql(connectionString, o => o.SetPostgresVersion(new Version(dbCfg.PostgresServerVersion)));
+                    }
                     break;
                 case "mysql": //version 8.0 is bare minimum for Pomelo, lesser versions require different migration output
+                    ServerVersion serverVersion;
+                    if (!string.IsNullOrWhiteSpace(dbCfg?.MySqlServerVersion))
+                    {
+                        var st = "mariadb".Equals(dbCfg.MySqlServerType, StringComparison.OrdinalIgnoreCase)
+                            ? ServerType.MariaDb
+                            : ServerType.MySql;
+                        serverVersion = ServerVersion.Parse(dbCfg.MySqlServerVersion, st);
+                    }
+                    else
+                    {
+                        serverVersion = ServerVersion.AutoDetect(connectionString);
+                    }
+
                     optionsBuilder.UseMySql(
                         connectionString,
-                        ServerVersion.Create(8, 0, 13, ServerType.MySql),  //8.0.13+ supports UUID()
+                        serverVersion,
                         mySql =>
                         {
                             if (!string.IsNullOrWhiteSpace(migrationAssembly))
                                 mySql.MigrationsAssembly(migrationAssembly);
+                            if (commandTimeoutSeconds is { } to) mySql.CommandTimeout(to);
+                            if (dbCfg?.MaxBatchSize is { } mbs) mySql.MaxBatchSize(mbs);
+
+                            var shouldEnableRetries = dbCfg?.RetryEnabled == true && retryCount > 0;
+                            if (shouldEnableRetries)
+                            {
+                                mySql.EnableRetryOnFailure(
+                                    maxRetryCount: retryCount,
+                                    maxRetryDelay: TimeSpan.FromSeconds(maxRetryDelaySeconds),
+                                    errorNumbersToAdd: null
+                                );
+                            }
                         });
                         break;
                 default:

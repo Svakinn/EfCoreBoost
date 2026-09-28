@@ -33,9 +33,32 @@ namespace EfCore.Boost.CFG
                 AzureClientSecret = CfgRead.Str(s, "AzureClientSecret") ?? string.Empty,
                 CommandTimeoutSeconds = CfgRead.Int(s, "CommandTimeoutSeconds")
             };
-            ret.RetryCount = CfgRead.Int(s, "RetryCount") ?? ret.RetryCount;
+            ret.RetryEnabled = CfgRead.Bool(s, "RetryEnabled") ?? ret.RetryEnabled;
+            ret.RetryCount = CfgRead.Int(s, "RetryCount") ?? CfgRead.Int(s, "MaxRetryCount") ?? ret.RetryCount;
             ret.MaxRetryDelaySeconds = CfgRead.Int(s, "RetryDelaySeconds") ?? CfgRead.Int(s, "MaxRetryDelaySeconds") ?? ret.MaxRetryDelaySeconds;
+            ret.MaxBatchSize = CfgRead.Int(s, "MaxBatchSize");
             ret.UseUtcSessionTimeZone = CfgRead.Bool(s, "UseUtcSessionTimeZone") ?? ret.UseUtcSessionTimeZone;
+
+            // Driver specific
+            var sqlServerSection = s.GetSection("SqlServer");
+            if (sqlServerSection.Exists())
+            {
+                ret.SqlServerCompatibilityLevel = CfgRead.Int(sqlServerSection, "CompatibilityLevel");
+            }
+
+            var postgresSection = s.GetSection("Postgres");
+            if (postgresSection.Exists())
+            {
+                ret.PostgresServerVersion = CfgRead.Str(postgresSection, "ServerVersion");
+            }
+
+            var mySqlSection = s.GetSection("MySql");
+            if (mySqlSection.Exists())
+            {
+                ret.MySqlServerVersion = CfgRead.Str(mySqlSection, "ServerVersion");
+                ret.MySqlServerType = CfgRead.Str(mySqlSection, "ServerType");
+            }
+
             return ret;
         }
     }
@@ -78,8 +101,16 @@ namespace EfCore.Boost.CFG
         public string AzureClientSecret { get; set; } = string.Empty;
         public string Provider { get; set; } = string.Empty; // SqlServer, Postgres, MySql
         public int? CommandTimeoutSeconds { get; set; }
+        public bool? RetryEnabled { get; set; }
         public int? RetryCount { get; set; } = 5;
         public int? MaxRetryDelaySeconds { get; set; } = 30;
+        public int? MaxBatchSize { get; set; }
         public bool UseUtcSessionTimeZone { get; set; } = true;
+
+        // Driver specific
+        public int? SqlServerCompatibilityLevel { get; set; }
+        public string? PostgresServerVersion { get; set; }
+        public string? MySqlServerVersion { get; set; }
+        public string? MySqlServerType { get; set; }
     }
 }
