@@ -24,7 +24,59 @@ This allows Boost to:
 
 By minimum each entry contains **ConnectionString** and **Provider**.  
 The provider Provider must be one of **SQLServer**, **PostgreSQL**, or **MySQL**.     
-Other optional settings control Azure behaviour.
+Other optional settings control Azure behaviour and connection resilience.
+
+### Advanced Connection Settings
+
+You can further fine-tune your database connections with these optional settings:
+
+- **CommandTimeoutSeconds**: The time in seconds to wait for a command to execute. (EF Core default: 30)
+- **MaxBatchSize**: The maximum number of statements that will be sent to the database in a single batch.
+- **RetryEnabled**: Explicitly enable or disable connection resiliency. (Default: `true` for Azure SQL, `false` otherwise)
+- **MaxRetryCount**: The maximum number of retry attempts. (Boost default: 5)
+- **MaxRetryDelaySeconds**: The maximum delay between retries in seconds. (Boost default: 30)
+
+#### Provider-Specific Settings
+
+Each provider supports additional optional configuration under its own section:
+
+**SQL Server:**
+```json
+"SqlServer": {
+  "CompatibilityLevel": 110
+}
+```
+- **CompatibilityLevel**: Sets the SQL Server compatibility level (e.g., 110, 120, 130, 140, 150, 160).
+  > 💡 **Important for Older Databases**
+  >
+  > When connecting to older SQL Server instances (especially local ones), setting the correct `CompatibilityLevel` is crucial. Newer EF Core features might generate SQL that isn't supported by older database engines unless the compatibility level is explicitly set to match the target server.
+  >
+  > | SQL Server Version | Compatibility Level |
+  > | :--- | :--- |
+  > | SQL Server 2012 | 110 |
+  > | SQL Server 2014 | 120 |
+  > | SQL Server 2016 | 130 |
+  > | SQL Server 2017 | 140 |
+  > | SQL Server 2019 | 150 |
+  > | SQL Server 2022 | 160 |
+
+**PostgreSQL:**
+```json
+"Postgres": {
+  "ServerVersion": "16.0"
+}
+```
+- **ServerVersion**: The version of the PostgreSQL server.
+
+**MySQL / MariaDB:**
+```json
+"MySql": {
+  "ServerType": "MySql",
+  "ServerVersion": "8.0.36"
+}
+```
+- **ServerType**: Either "MySql" or "MariaDb".
+- **ServerVersion**: The version of the MySQL or MariaDB server.
 
 ---
 
@@ -47,7 +99,10 @@ The following example shows how we use a **DbConnections** section to define thr
       "AzureClientSecret": "ZQ~4DkN8yP1LrWfT0c",
       "CommandTimeoutSeconds": "60",
       "RetryCount": "3",
-      "RetryDelaySeconds": "5"
+      "RetryDelaySeconds": "5",
+      "SqlServer": {
+        "CompatibilityLevel": 110
+      }
     },
 
     "PgCoreDb": {
