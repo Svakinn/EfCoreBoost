@@ -727,9 +727,11 @@ A model class may represent:
 
 This allows:
 
-- OData to operate over the view
+- OData to operate over the view 
 - routines to return the same view structure
 - consistency without duplication
+
+> **Important:** When using views or routine results as OData sources, ensure you have defined a unique key using `[ViewKey]` or `HasViewKey()`. OData requires a stable identity to support features like filtering, expansion, and linking.
 
 Recommended usage pattern:
 
