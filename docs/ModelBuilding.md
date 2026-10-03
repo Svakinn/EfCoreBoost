@@ -218,22 +218,52 @@ public class Customer
     public int Version { get; set; }
 }
 ```
+...  
+Attributes keep the database intent directly on the entity. This makes the model "self-documenting". You can understand the storage semantics, constraints, and identity behavior at a glance just by viewing the class definition.
+```csharp
+public partial class DbTest(DbContextOptions<DbTest> options) : DbContext(options)
+    public DbSet<Customer> Customers { get; set; }
+    ...
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.ApplyEfBoostConventions(this);
+    }
+    ...
+```
 
 #### Using Fluent API
 
 ```csharp
-protected override void OnModelCreating(ModelBuilder modelBuilder)
+public class Customer
 {
-    base.OnModelCreating(modelBuilder);
-    modelBuilder.Entity<Customer>(entity =>
-    {
-        entity.HasDbSchema("sales");
-        entity.Property(x => x.Id).HasDbAutoUid();
-        entity.Property(x => x.Name).HasStrShort();
-        entity.Property(x => x.Balance).HasPurposeMoney();
-        entity.Property(x => x.Version).HasAutoIncrementConcurrency();
-    });
+    public long Id { get; set; }
+    public string Name { get; set; }
+    public decimal Balance { get; set; }
+    public int Version { get; set; }
 }
+```
+...  
+The Fluent API is useful when you want to keep your domain entities "clean" and free of dependencies. However, because it separates the database intent from the class definition, it is often harder to reason about; you must consult the `DbContext` configuration to understand how the property will actually behave in the database.
+```csharp
+public partial class DbTest(DbContextOptions<DbTest> options) : DbContext(options)
+    public DbSet<Customer> Customers { get; set; }
+    ...
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<Customer>(entity =>
+        {
+            entity.HasDbSchema("sales");
+            entity.Property(x => x.Id).HasDbAutoUid();
+            entity.Property(x => x.Name).HasStrShort();
+            entity.Property(x => x.Balance).HasPurposeMoney();
+            entity.Property(x => x.Version).HasAutoIncrementConcurrency();
+        });
+        ...
+        modelBuilder.ApplyEfBoostConventions(this);
+    }
+    ...
 ```
 ---
 
