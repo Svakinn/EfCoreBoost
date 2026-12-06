@@ -122,6 +122,7 @@ namespace BoostTest
             }
         }
 
+
         [TestMethod]
         public async Task Uow_MySql_Test()
         {
@@ -189,7 +190,7 @@ namespace BoostTest
             const string connName = "TestAzure";
             var cc = new ConfigurationBuilder().SetBasePath(AppDomain.CurrentDomain.BaseDirectory).AddJsonFile("AppSettings.json", optional: false, reloadOnChange: false).Build();
             var dbTestCfg = DbConnectionCfg.Get(cc, connName);
-            if (dbTestCfg == null || dbTestCfg.UseAzure == false || dbTestCfg.AzureClientSecret.Length < 2 || dbTestCfg.AzureClientSecret[..1] == "<")
+            if (dbTestCfg == null || dbTestCfg.UseAzure == false || dbTestCfg.AzureClientSecret.Length < 2 || dbTestCfg.AzureClientSecret.Substring(0, 1) == "<")
                 return (null, null, null); //Skip test if not properly configured, no error thrown
             if (dbTestCfg.ConnectionString.IndexOf(dbName, StringComparison.OrdinalIgnoreCase) < 0)
                 throw new Exception($"Azure test DB connection string must contain database name '{dbName}'");
@@ -202,6 +203,7 @@ namespace BoostTest
             var uowV = CreateUowView(cc, connName);
             return (uow, uow2, uowV);
         }
+
 
         /// <summary>
         ///  Spin up temporary MySql Server in Docker
@@ -356,6 +358,12 @@ namespace BoostTest
             //
             uow.MyTables.Add(new DbTest.MyTable() { LastChanged = DateTime.UtcNow, LastChangedBy = "swarm", RowID = Guid.NewGuid() });
             await uow.SaveChangesAndNewAsync();
+            var refreshedMyRow = await uow.MyTables.RowByKeyTrackedAsync(myRow.Id);
+            Assert.IsNotNull(refreshedMyRow, "Failed loading row after SaveChangesAndNewAsync");
+            Assert.AreNotSame(myRow, refreshedMyRow, "SaveChangesAndNewAsync should reset tracking; previously fetched entities should be gone");
+            var refreshedRef = await uow.MyTableRefs.RowTrackedAsync(tt => tt.Id == savedRef.Id);
+            Assert.IsNotNull(refreshedRef, "Failed loading ref row after SaveChangesAndNewAsync");
+            Assert.AreNotSame(savedRef, refreshedRef, "SaveChangesAndNewAsync should reset tracking; previously fetched ref entities should be gone");
             //
             // Now delete row no. 10
             //
@@ -586,6 +594,12 @@ namespace BoostTest
             //
             uow.MyTables.Add(new DbTest.MyTable() { LastChanged = DateTime.UtcNow, LastChangedBy = "swarm", RowID = Guid.NewGuid() });
             uow.SaveChangesAndNewSynchronized();
+            var refreshedMyRow = uow.MyTables.RowByKeyTrackedSynchronized(myRow.Id);
+            Assert.IsNotNull(refreshedMyRow, "Failed loading row after SaveChangesAndNewSynchronized");
+            Assert.AreNotSame(myRow, refreshedMyRow, "SaveChangesAndNewSynchronized should reset tracking; previously fetched entities should be gone");
+            var refreshedRef = uow.MyTableRefs.RowTrackedSynchronized(tt => tt.Id == savedRef.Id);
+            Assert.IsNotNull(refreshedRef, "Failed loading ref row after SaveChangesAndNewSynchronized");
+            Assert.AreNotSame(savedRef, refreshedRef, "SaveChangesAndNewSynchronized should reset tracking; previously fetched ref entities should be gone");
             //
             //Now delete row no. 10
             //

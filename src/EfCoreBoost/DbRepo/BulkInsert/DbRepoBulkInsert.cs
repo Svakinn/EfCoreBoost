@@ -7,7 +7,6 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using System.Data;
 
-
 // ReSharper disable once CheckNamespace
 namespace EfCore.Boost.DbRepo;
 
