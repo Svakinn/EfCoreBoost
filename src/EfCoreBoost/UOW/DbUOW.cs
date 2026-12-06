@@ -498,8 +498,16 @@ namespace EfCore.Boost.UOW
         EntityState State,
         IReadOnlyList<PropertyChange> Properties);
 
-    public abstract class DbUow<TCtx>(Func<TCtx> ctxFactory) : DbReadUow<TCtx>(ctxFactory) where TCtx : DbContext
+        public abstract class DbUow<TCtx> : DbReadUow<TCtx> where TCtx : DbContext
     {
+        protected DbUow(Func<TCtx> ctxFactory) : base(ctxFactory)
+        {
+        }
+
+        protected DbUow(IUowFactory<TCtx> factory) : base(factory)
+        {
+        }
+
         #region save changes
         // See interface for documentation
         public virtual async Task SaveChangesAsync(CancellationToken ct = default)
@@ -687,6 +695,8 @@ namespace EfCore.Boost.UOW
     public abstract class DbReadUow<TCtx> : IDbReadUow where TCtx : DbContext
     {
         private readonly Func<TCtx> _ctxFactory;
+        private readonly IConnectionAwareUowFactory<TCtx>? _connectionFactory;
+        private DbConnection? _retainedConnection;
         protected TCtx Ctx;
         public DatabaseType DbType { get; private set; }
         private bool _disposed;
@@ -713,6 +723,26 @@ namespace EfCore.Boost.UOW
         {
             this._ctxFactory = ctxFactory;
             Ctx = this._ctxFactory();
+            DbType = DetectDbType(Ctx);
+        }
+
+        protected DbReadUow(IUowFactory<TCtx> factory)
+        {
+            ArgumentNullException.ThrowIfNull(factory);
+
+            this._ctxFactory = factory.Create;
+            this._connectionFactory = factory as IConnectionAwareUowFactory<TCtx>;
+
+            if (this._connectionFactory != null)
+            {
+                this._retainedConnection = this._connectionFactory.CreateConnection();
+                Ctx = this._connectionFactory.Create(this._retainedConnection);
+            }
+            else
+            {
+                Ctx = this._ctxFactory();
+            }
+
             DbType = DetectDbType(Ctx);
         }
 
@@ -750,7 +780,13 @@ namespace EfCore.Boost.UOW
         protected void RecreateContext()
         {
             Ctx.Dispose();
-            Ctx = this._ctxFactory();
+            if (this._connectionFactory != null)
+            {
+                this._retainedConnection ??= this._connectionFactory.CreateConnection();
+                Ctx = this._connectionFactory.Create(this._retainedConnection);
+            }
+            else
+                Ctx = this._ctxFactory();
             DbType = DetectDbType(Ctx);
         }
 
@@ -1620,7 +1656,12 @@ namespace EfCore.Boost.UOW
         protected virtual void Dispose(bool disposing)
         {
             if (this._disposed) return;
-            if (disposing) Ctx.Dispose();
+            if (disposing)
+            {
+                Ctx.Dispose();
+                this._retainedConnection?.Dispose();
+                this._retainedConnection = null;
+            }
             this._disposed = true;
         }
 

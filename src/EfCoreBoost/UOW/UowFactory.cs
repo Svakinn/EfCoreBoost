@@ -17,6 +17,7 @@
 
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using System.Data.Common;
 
 namespace EfCore.Boost.UOW
 {
@@ -39,6 +40,17 @@ namespace EfCore.Boost.UOW
     }
 
     /// <summary>
+    /// Extends <see cref="IUowFactory{TCtx}"/> with connection-aware creation
+    /// so a Unit of Work can retain and reuse one connection across context recreation.
+    /// </summary>
+    /// <typeparam name="TCtx">Concrete DbContext type.</typeparam>
+    public interface IConnectionAwareUowFactory<TCtx> : IUowFactory<TCtx> where TCtx : DbContext
+    {
+        DbConnection CreateConnection();
+        TCtx Create(DbConnection connection);
+    }
+
+    /// <summary>
     /// Base Unit of Work implementation that gets its DbContext from a factory.
     ///
     /// This type centralizes DbContext creation logic and keeps individual
@@ -58,7 +70,7 @@ namespace EfCore.Boost.UOW
         /// Intended for advanced scenarios such as testing, pooling,
         /// or custom context creation strategies.
         /// </summary>
-        protected UowFactory(IUowFactory<TCtx> factory) : base(factory.Create)
+        protected UowFactory(IUowFactory<TCtx> factory) : base(factory)
         {
             Factory = factory ?? throw new ArgumentNullException(nameof(factory));
         }
@@ -73,7 +85,7 @@ namespace EfCore.Boost.UOW
         /// <param name="cfgName">
         /// Name of the database connection entry as defined in the configuration.
         /// </param>
-        protected UowFactory(IConfiguration cfg, string cfgName) : this(new SecureCfgUowFactory<TCtx>(cfg, cfgName))
+        protected UowFactory(IConfiguration cfg, string cfgName) : this(new SecureCfgConnectionUowFactory<TCtx>(cfg, cfgName))
         {
             this.Configuration = cfg;
             this.ConfigName = cfgName;
@@ -87,11 +99,11 @@ namespace EfCore.Boost.UOW
     /// leverages an underlying unit of work factory to create and manage database contexts. Derived classes can
     /// customize behavior for specific context types or configuration sources.</remarks>
     /// <typeparam name="TCtx">The type of the database context used for read-only operations.</typeparam>
-    public abstract class ReadUowFactory<TCtx>(IUowFactory<TCtx> factory) : DbReadUow<TCtx>(factory.Create) where TCtx : DbContext
+    public abstract class ReadUowFactory<TCtx>(IUowFactory<TCtx> factory) : DbReadUow<TCtx>(factory) where TCtx : DbContext
     {
         protected IUowFactory<TCtx> Factory { get; } = factory ?? throw new ArgumentNullException(nameof(factory));
 
-        protected ReadUowFactory(IConfiguration cfg, string cfgName) : this(new SecureCfgUowFactory<TCtx>(cfg, cfgName))
+        protected ReadUowFactory(IConfiguration cfg, string cfgName) : this(new SecureCfgConnectionUowFactory<TCtx>(cfg, cfgName))
         {
             this.Configuration = cfg;
             this.ConfigName = cfgName;
@@ -109,5 +121,19 @@ namespace EfCore.Boost.UOW
     public sealed class SecureCfgUowFactory<TCtx>(IConfiguration cfg, string cfgName) : IUowFactory<TCtx>  where TCtx : DbContext
     {
         public TCtx Create() => SecureContextFactory.CreateDbContext<TCtx>(cfg, cfgName);
+    }
+
+    /// <summary>
+    /// Default configuration-based factory with explicit connection support for UOW-internal
+    /// connection retention and controlled context recreation.
+    /// </summary>
+    /// <typeparam name="TCtx">Concrete DbContext type.</typeparam>
+    public sealed class SecureCfgConnectionUowFactory<TCtx>(IConfiguration cfg, string cfgName) : IConnectionAwareUowFactory<TCtx> where TCtx : DbContext
+    {
+        public TCtx Create() => SecureContextFactory.CreateDbContext<TCtx>(cfg, cfgName);
+
+        public DbConnection CreateConnection() => SecureContextFactory.CreateConnection(cfg, cfgName);
+
+        public TCtx Create(DbConnection connection) => SecureContextFactory.CreateDbContext<TCtx>(cfg, cfgName, connection: connection);
     }
 }

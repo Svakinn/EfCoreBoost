@@ -358,6 +358,12 @@ namespace BoostTest
             //
             uow.MyTables.Add(new DbTest.MyTable() { LastChanged = DateTime.UtcNow, LastChangedBy = "swarm", RowID = Guid.NewGuid() });
             await uow.SaveChangesAndNewAsync();
+            var refreshedMyRow = await uow.MyTables.RowByKeyTrackedAsync(myRow.Id);
+            Assert.IsNotNull(refreshedMyRow, "Failed loading row after SaveChangesAndNewAsync");
+            Assert.AreNotSame(myRow, refreshedMyRow, "SaveChangesAndNewAsync should reset tracking; previously fetched entities should be gone");
+            var refreshedRef = await uow.MyTableRefs.RowTrackedAsync(tt => tt.Id == savedRef.Id);
+            Assert.IsNotNull(refreshedRef, "Failed loading ref row after SaveChangesAndNewAsync");
+            Assert.AreNotSame(savedRef, refreshedRef, "SaveChangesAndNewAsync should reset tracking; previously fetched ref entities should be gone");
             //
             // Now delete row no. 10
             //
@@ -588,6 +594,12 @@ namespace BoostTest
             //
             uow.MyTables.Add(new DbTest.MyTable() { LastChanged = DateTime.UtcNow, LastChangedBy = "swarm", RowID = Guid.NewGuid() });
             uow.SaveChangesAndNewSynchronized();
+            var refreshedMyRow = uow.MyTables.RowByKeyTrackedSynchronized(myRow.Id);
+            Assert.IsNotNull(refreshedMyRow, "Failed loading row after SaveChangesAndNewSynchronized");
+            Assert.AreNotSame(myRow, refreshedMyRow, "SaveChangesAndNewSynchronized should reset tracking; previously fetched entities should be gone");
+            var refreshedRef = uow.MyTableRefs.RowTrackedSynchronized(tt => tt.Id == savedRef.Id);
+            Assert.IsNotNull(refreshedRef, "Failed loading ref row after SaveChangesAndNewSynchronized");
+            Assert.AreNotSame(savedRef, refreshedRef, "SaveChangesAndNewSynchronized should reset tracking; previously fetched ref entities should be gone");
             //
             //Now delete row no. 10
             //

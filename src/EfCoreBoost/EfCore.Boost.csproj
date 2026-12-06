@@ -8,7 +8,7 @@
     <!-- NuGet basics -->
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
     <PackageId>EfCore.Boost</PackageId>
-    <Version>10.0.6</Version>
+    <Version>10.0.7</Version>
     <IsPackable>true</IsPackable>
     <Authors>Sveinn S. Erlendsson</Authors> 
     <PackageProjectUrl>https://github.com/Svakinn/EfCoreBoost</PackageProjectUrl>
@@ -19,7 +19,7 @@
         Designed for consistent cross-database behavior (SQL Server/Azure, PostgreSQL, MySQL) using conventions and explicit safety boundaries.    
     </Description>
     <PackageReleaseNotes>
-Extra configuration settings for database connections added, including CompatibilityLevel for SQLServer. 
+Bugfix: Patched to not stack up connections when SaveChanesAndNew is used frequently to get new fresh contexts.
     </PackageReleaseNotes>
     <PackageTags>efcore;ef-core;repository;uow;database;cross-database;cross-platform;multi-database;portable;cross-platform;provider-agnostic;odata;bulk-operations;mysql;postgres;sql-server;azure-sql;entity-framework;dotnet;ef-core-migrations;EntityFrameworkCore</PackageTags>
     <Copyright>© 2026 Sveinn S. Erlendsson</Copyright>  
@@ -39,17 +39,19 @@ Extra configuration settings for database connections added, including Compatibi
 	  <None Include="icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
   <ItemGroup>
-      <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.12" />
-      <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.12" />
-      <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.12" />
-      <PackageReference Include="Microsoft.AspNetCore.OData" Version="9.5.0" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.14" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.14" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.14" />
+      <PackageReference Include="Microsoft.AspNetCore.OData" Version="9.4.1" />
       <PackageReference Include="Microsoft.OData.Core" Version="8.4.4" />
       <PackageReference Include="Microsoft.OData.Edm" Version="8.4.4" />
-      <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="10.0.12" />
+      <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="10.0.13" />
       <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
-      <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.12" />
-      <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.12" />
-      <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.12" />
+      <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.14" />
+      <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.14" />
+      <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.14" />
+      <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
+      <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.14" />
   </ItemGroup>
   <Target Name="BuildDesignProject" BeforeTargets="Pack">
   <MSBuild Projects="..\EfCore.Boost.Design\EfCore.Boost.Design.csproj"

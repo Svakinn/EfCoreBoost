@@ -9,6 +9,7 @@ using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
+using System.Data.Common;
 // Optional but sometimes helps with tooling
 using Microting.EntityFrameworkCore.MySql.Infrastructure;
 
@@ -29,9 +30,10 @@ namespace EfCore.Boost
         /// <param name="configName">The name of the connection configuration. If empty, uses the 'DefaultAppConnName' from configuration.</param>
         /// <param name="interceptors">An optional collection of <see cref="IInterceptor"/> to be applied to the <see cref="DbContext"/>.</param>
         /// <param name="migrationAssembly">The name of the assembly containing the migrations.</param>
+        /// <param name="connection">Optional externally managed database connection used to create a non-owning DbContext instance.</param>
         /// <returns>A new instance of <typeparamref name="T"/>.</returns>
         /// <exception cref="Exception">Thrown if 'DefaultAppConnName' or the connection configuration is missing.</exception>
-        public static T CreateDbContext<T>(IConfiguration configuration, string configName = "", IEnumerable<IInterceptor>? interceptors = null, string? migrationAssembly = null) where T : DbContext
+        public static T CreateDbContext<T>(IConfiguration configuration, string configName = "", IEnumerable<IInterceptor>? interceptors = null, string? migrationAssembly = null, DbConnection? connection = null) where T : DbContext
         {
             if (string.IsNullOrWhiteSpace(configName))
             {
@@ -43,6 +45,26 @@ namespace EfCore.Boost
             var dbCfg = DbConnectionCfg.Get(configuration, configName);
             if (dbCfg == null || string.IsNullOrWhiteSpace(dbCfg.ConnectionString))
                 throw new Exception("DbConfig for " + configName + " is missing !");
+            var appliedInterceptors = ComposeInterceptors(interceptors, dbCfg.UseUtcSessionTimeZone);
+            if (connection != null)
+            {
+                return CreateDbContext<T>(
+                    connection,
+                    dbCfg.UseAzure,
+                    dbCfg.UseManagedIdentity,
+                    dbCfg.AzureTenantId,
+                    dbCfg.AzureClientId,
+                    dbCfg.AzureClientSecret,
+                    dbCfg.Provider,
+                    appliedInterceptors,
+                    migrationAssembly,
+                    dbCfg.RetryCount ?? 5,
+                    dbCfg.MaxRetryDelaySeconds ?? 30,
+                    dbCfg.CommandTimeoutSeconds ?? 60,
+                    dbCfg
+                );
+            }
+
             return CreateDbContext<T>(
                 dbCfg.ConnectionString,
                 dbCfg.UseAzure,
@@ -51,13 +73,192 @@ namespace EfCore.Boost
                 dbCfg.AzureClientId,
                 dbCfg.AzureClientSecret,
                 dbCfg.Provider,
-                ComposeInterceptors(interceptors, dbCfg.UseUtcSessionTimeZone),
+                appliedInterceptors,
                 migrationAssembly,
                 dbCfg.RetryCount ?? 5,
                 dbCfg.MaxRetryDelaySeconds ?? 30,
                 dbCfg.CommandTimeoutSeconds ?? 60,
                 dbCfg
              );
+        }
+
+        public static DbConnection CreateConnection(IConfiguration configuration, string configName = "")
+        {
+            if (string.IsNullOrWhiteSpace(configName))
+            {
+                var dbConnName = configuration["DefaultAppConnName"];
+                if (string.IsNullOrWhiteSpace(dbConnName))
+                    throw new Exception("DefaultAppConnName missing or no value in config file !");
+                configName = dbConnName;
+            }
+
+            var dbCfg = DbConnectionCfg.Get(configuration, configName);
+            if (dbCfg == null || string.IsNullOrWhiteSpace(dbCfg.ConnectionString))
+                throw new Exception("DbConfig for " + configName + " is missing !");
+
+            return CreateConnection(
+                dbCfg.ConnectionString,
+                dbCfg.UseAzure,
+                dbCfg.UseManagedIdentity,
+                dbCfg.AzureTenantId,
+                dbCfg.AzureClientId,
+                dbCfg.AzureClientSecret,
+                dbCfg.Provider);
+        }
+
+        public static DbConnection CreateConnection(
+            string connectionString,
+            bool useAzure = false,
+            bool useManagedIdentity = false,
+            string? tenantId = null,
+            string? clientId = null,
+            string? clientSecret = null,
+            string? provider = null)
+        {
+            var prov = NormalizeProvider(provider);
+            return prov switch
+            {
+                "sqlserver" => CreateSqlServerConnection(connectionString, useAzure, useManagedIdentity, tenantId, clientId, clientSecret),
+                "postgresql" => new Npgsql.NpgsqlConnection(connectionString),
+                "mysql" => new MySqlConnector.MySqlConnection(connectionString),
+                _ => throw new Exception($"Unknown or unsupported provider: {prov}")
+            };
+        }
+
+        private static SqlConnection CreateSqlServerConnection(
+            string connectionString,
+            bool useAzure,
+            bool useManagedIdentity,
+            string? tenantId,
+            string? clientId,
+            string? clientSecret)
+        {
+            var sqlBuilder = new SqlConnectionStringBuilder(connectionString);
+            var sqlConnection = new SqlConnection(sqlBuilder.ConnectionString);
+            if (!useAzure) return sqlConnection;
+
+            var azureUrl = "https://database.windows.net/.default";
+            var scope = new TokenRequestContext([azureUrl]);
+            TokenCredential credential;
+            if (useManagedIdentity)
+            {
+                credential = string.IsNullOrEmpty(clientId)
+                    ? new DefaultAzureCredential()
+                    : new ManagedIdentityCredential(clientId);
+            }
+            else
+            {
+                if (string.IsNullOrEmpty(tenantId) || string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(clientSecret))
+                    throw new ArgumentException("Azure authentication requires tenantId, clientId, and clientSecret when UseManagedIdentity is false.");
+                credential = new ClientSecretCredential(tenantId, clientId, clientSecret);
+            }
+
+            var accessToken = credential.GetToken(scope, CancellationToken.None);
+            sqlConnection.AccessToken = accessToken.Token;
+            return sqlConnection;
+        }
+
+        public static T CreateDbContext<T>(
+            DbConnection connection,
+            bool useAzure = false,
+            bool useManagedIdentity = false,
+            string? tenantId = null,
+            string? clientId = null,
+            string? clientSecret = null,
+            string? provider = null,
+            IEnumerable<IInterceptor>? interceptors = null,
+            string? migrationAssembly = null,
+            int retryCount = 5,
+            int maxRetryDelaySeconds = 30,
+            int? commandTimeoutSeconds = 60,
+            DbConnectionInfo? dbCfg = null
+        )
+        where T : DbContext
+        {
+            var prov = NormalizeProvider(provider);
+            var optionsBuilder = new DbContextOptionsBuilder<T>();
+            switch (prov)
+            {
+                case "sqlserver":
+                    optionsBuilder.UseSqlServer(connection, contextOwnsConnection: false, sql =>
+                    {
+                        if (commandTimeoutSeconds is { } to) sql.CommandTimeout(to);
+                        if (!string.IsNullOrWhiteSpace(migrationAssembly))
+                            sql.MigrationsAssembly(migrationAssembly);
+                        if (dbCfg?.MaxBatchSize is { } mbs) sql.MaxBatchSize(mbs);
+                        if (dbCfg?.SqlServerCompatibilityLevel is { } cl) sql.UseCompatibilityLevel(cl);
+                        var shouldEnableRetries = (dbCfg?.RetryEnabled ?? useAzure) && retryCount > 0;
+                        if (shouldEnableRetries)
+                        {
+                            sql.EnableRetryOnFailure(
+                                maxRetryCount: retryCount,
+                                maxRetryDelay: TimeSpan.FromSeconds(maxRetryDelaySeconds),
+                                errorNumbersToAdd: null
+                            );
+                        }
+                    });
+                    break;
+                case "postgresql":
+                    optionsBuilder.UseNpgsql(connection, contextOwnsConnection: false, npgsql =>
+                    {
+                        if (!string.IsNullOrWhiteSpace(migrationAssembly))
+                            npgsql.MigrationsAssembly(migrationAssembly);
+                        if (commandTimeoutSeconds is { } to) npgsql.CommandTimeout(to);
+                        if (dbCfg?.MaxBatchSize is { } mbs) npgsql.MaxBatchSize(mbs);
+                        var shouldEnableRetries = dbCfg?.RetryEnabled == true && retryCount > 0;
+                        if (shouldEnableRetries)
+                        {
+                            npgsql.EnableRetryOnFailure(
+                                maxRetryCount: retryCount,
+                                maxRetryDelay: TimeSpan.FromSeconds(maxRetryDelaySeconds),
+                                errorCodesToAdd: null
+                            );
+                        }
+                    });
+                    if (!string.IsNullOrWhiteSpace(dbCfg?.PostgresServerVersion))
+                        optionsBuilder.UseNpgsql(connection, contextOwnsConnection: false, o => o.SetPostgresVersion(new Version(dbCfg.PostgresServerVersion)));
+                    break;
+                case "mysql":
+                    ServerVersion serverVersion;
+                    if (!string.IsNullOrWhiteSpace(dbCfg?.MySqlServerVersion))
+                    {
+                        var st = "mariadb".Equals(dbCfg.MySqlServerType, StringComparison.OrdinalIgnoreCase)
+                            ? ServerType.MariaDb
+                            : ServerType.MySql;
+                        serverVersion = ServerVersion.Parse(dbCfg.MySqlServerVersion, st);
+                    }
+                    else
+                    {
+                        serverVersion = ServerVersion.AutoDetect(connection.ConnectionString);
+                    }
+
+                    optionsBuilder.UseMySql(
+                        connection,
+                        serverVersion,
+                        mySql =>
+                        {
+                            if (!string.IsNullOrWhiteSpace(migrationAssembly))
+                                mySql.MigrationsAssembly(migrationAssembly);
+                            if (commandTimeoutSeconds is { } to) mySql.CommandTimeout(to);
+                            if (dbCfg?.MaxBatchSize is { } mbs) mySql.MaxBatchSize(mbs);
+                            var shouldEnableRetries = dbCfg?.RetryEnabled == true && retryCount > 0;
+                            if (shouldEnableRetries)
+                            {
+                                mySql.EnableRetryOnFailure(
+                                    maxRetryCount: retryCount,
+                                    maxRetryDelay: TimeSpan.FromSeconds(maxRetryDelaySeconds),
+                                    errorNumbersToAdd: null
+                                );
+                            }
+                        });
+                    break;
+                default:
+                    throw new Exception($"Unknown or unsupported provider: {prov}");
+            }
+
+            if (interceptors != null) optionsBuilder.AddInterceptors(interceptors);
+            T? t = Activator.CreateInstance(typeof(T), optionsBuilder.Options) as T;
+            return t ?? throw new Exception("Unable to create SQL Instance");
         }
 
         /// <summary>
@@ -117,33 +318,8 @@ namespace EfCore.Boost
             switch (prov)
             {
                 case "sqlserver":
-                    var sqlBuilder = new SqlConnectionStringBuilder(connectionString);
-                    var sqlConnection = new SqlConnection(sqlBuilder.ConnectionString);
-                    if (useAzure)
-                    {
-                        var azureUrl = "https://database.windows.net/.default";
-                        var scope = new TokenRequestContext([azureUrl]);
-                        TokenCredential credential;
-                        if (useManagedIdentity)
-                        {
-                            // Managed Identity mode (on cloud server):
-                            if (string.IsNullOrEmpty(clientId))
-                                credential = new DefaultAzureCredential();
-                            else
-                                credential = new ManagedIdentityCredential(clientId);
-                        }
-                        else
-                        {
-                            // Service principal (client secret) mode:
-                            // Works from anywhere (local, on-prem, Azure) as long as these three are set.
-                            if (string.IsNullOrEmpty(tenantId) || string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(clientSecret))
-                                throw new ArgumentException("Azure authentication requires tenantId, clientId, and clientSecret when UseManagedIdentity is false.");
-                            credential = new ClientSecretCredential(tenantId, clientId, clientSecret);
-                        }
-                        var accessToken = credential.GetToken(scope, CancellationToken.None);
-                        sqlConnection.AccessToken = accessToken.Token;
-                    }
-                    optionsBuilder.UseSqlServer(sqlConnection, sql =>
+                    var sqlConnection = CreateSqlServerConnection(connectionString, useAzure, useManagedIdentity, tenantId, clientId, clientSecret);
+                    optionsBuilder.UseSqlServer(sqlConnection, contextOwnsConnection: false, sql =>
                     {
                         if (commandTimeoutSeconds is { } to) sql.CommandTimeout(to);
                         if (!string.IsNullOrWhiteSpace(migrationAssembly))
