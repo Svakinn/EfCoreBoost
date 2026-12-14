@@ -19,6 +19,10 @@ Before choosing a pattern, read [getting started](references/getting-started.md)
 | Verify changes or diagnose model, package or analyzer issues | [Testing](references/testing.md) or [troubleshooting](references/troubleshooting.md) |
 | Review or refactor an existing implementation | [Review checklist](references/review-checklist.md), then the references for the affected paths |
 
-For new designs, prefer compact attributed entities and one shared schema configured on the context. Keep explicit column and relationship intent visible. Use standard annotations and targeted Fluent configuration when they express the contract or fit the application. Prefer the existing Boost repositories, scoped work boundaries and factories. Add optimistic concurrency only when requested. Use database permissions when reads must be enforced.
+For most new tables, use `[DbAutoUid] public long Id { get; set; }` for the primary key. Where a GUID is required, normally initialize it in .NET with `Guid.NewGuid()`. Use a Boost semantic string attribute where it fits, or `[StrMed]` for an ordinary medium-length string. For simple one-to-many relationships, declare the FK property and put `[ForeignKey(nameof(ParentId))]` on the dependent navigation. Use focused Fluent configuration for behavior the attributes cannot express.
+
+Declare composite key members in order on the entity class using `[PrimaryKey]` for a table or `[ViewKey]` for a Boost view. Use `[Column(Order = …)]` when the physical column order of a new table should also be explicit. [Composite keys](references/entity-mapping.md#composite-keys)
+
+Leave optimistic concurrency off by default. Add concurrency tokens only for an explicit requirement. Numeric identity generation is independent of concurrency. Prefer the existing Boost repositories, scoped work boundaries and factories. Use database permissions when reads must be enforced.
 
 For reviews, distinguish behavior defects from style preferences. Preserve effective schema and data unless a change is authorized. Compare the old and new model and provider SQL before accepting a mapping refactor. Use the smallest relevant checks and name any provider, version or live behavior that remains unverified.

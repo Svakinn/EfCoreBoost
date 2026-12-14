@@ -11,8 +11,8 @@ public sealed class Customer
     [DbAutoUid]
     public long Id { get; set; }
 
-    [DbGuid]
-    public Guid PublicId { get; set; }
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid PublicId { get; set; } = Guid.NewGuid();
 
     [Name]
     public required string DisplayName { get; set; }
@@ -22,6 +22,7 @@ public sealed class Customer
 
 [Index(nameof(Number), IsUnique = true)]
 [Index(nameof(PublicId), IsUnique = true)]
+[Index(nameof(CustomerId))]
 public sealed class Invoice
 {
     [DbAutoUid]

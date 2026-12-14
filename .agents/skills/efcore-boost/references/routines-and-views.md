@@ -2,7 +2,21 @@
 
 ## Keyed view
 
-Map a read model with `[ViewKey(nameof(Id))]` or a composite list of stable unique result columns. Supply `[DbSchema]` if the view uses a different schema or physical name. Expose it as an EF `DbSet<T>` and through `EfReadRepo<T>`. For Fluent mapping, use `HasViewKey(nameof(...)).ToView(name, schema)` where the installed package preserves explicit view mapping, or apply a targeted EF mapping after the Boost pass and verify the table mapping is removed. Keyless EF views are suitable for query-only cases where no unique key exists. A keyless result cannot use repository key lookup.
+Map a read model with `[ViewKey(nameof(Id))]` or list all composite key members in order on `[ViewKey]`. The composite list configures the EF key directly. Ensure the view SQL returns a single row per key tuple, with nonnullable, stable members. Use the view's `SELECT` list to control physical column order. Verify the EF key member sequence separately. Supply `[DbSchema]` if the view uses a different schema or physical name. [Table and view key order](entity-mapping.md#composite-keys)
+
+```csharp
+using EfCore.Boost.Model.Attributes;
+
+[ViewKey(nameof(InvoiceId), nameof(LineNo))]
+[DbSchema("billing", "InvoiceLineSummaries")]
+public sealed class InvoiceLineSummary
+{
+    public long InvoiceId { get; set; }
+    public int LineNo { get; set; }
+}
+```
+
+Expose a keyed view as an EF `DbSet<T>` and through `EfReadRepo<T>`. For Fluent mapping, use `HasViewKey(nameof(...)).ToView(name, schema)` where the installed package preserves explicit view mapping, or apply a targeted EF mapping after the Boost pass and verify the table mapping is removed. Keyless EF views are suitable for query-only cases where no unique key exists. A keyless result cannot use repository key lookup.
 
 The [billing model](../assets/billing/Entities.cs.txt) maps `InvoiceSummary` with the invoice ID as the view key. Add the matching view after the table in the provider's deployment SQL. For SQL Server, one definition is:
 

@@ -4,7 +4,7 @@ Read the consumer's target framework, resolved versions, nearest entity or migra
 
 ## Inspect
 
-- **Mapping:** CLR and relational names, primary and alternate keys, key order, identity and defaults, nullability, converters, string lengths, numeric precision, indexes and uniqueness. Identify shadow FKs or duplicated relationships. Compare delete behavior in the tracked graph and FK DDL. Find view mappings that could accidentally create tables or use nonunique keys.
+- **Mapping:** CLR and relational names, primary and alternate keys, key order, identity and defaults, nullability, converters, string lengths, numeric precision, indexes and uniqueness. Identify shadow FKs or duplicated relationships. Compare delete behavior in the tracked graph and FK DDL. Check `IsConcurrencyToken` for unintended tokens, since a change to concurrency predicates can leave DDL unchanged. Find view mappings that could accidentally create tables or use nonunique keys.
 - **Boost use:** Look for missing or misapplied attributes and conventions, conflicting attributes and Fluent configuration, or wrapper/DI dependencies that duplicate standard Boost capabilities. Respect deliberate standard EF mappings and app-specific conventions.
 - **Data access:** Check tracking, deferred query lifetime, DbSets versus exposed repos, original version values, cancellation and awaited calls. Identify immediate bulk or raw writes mixed with pending tracked changes. Review read boundary, tenant filters, authorization and explicit OData scope when applicable.
 - **Ownership and deployment:** Trace context, connection and transaction creation and disposal, including resets and errors. Check active provider configuration, migrations/snapshots, scripts, collations, extensions, routine/view deployment, and provider-specific SQL. Identify any reliance on APIs absent from the resolved package.
@@ -23,6 +23,6 @@ For each finding, give a code location, affected operation, evidence, and a mini
 
 ## Verify schema equivalence
 
-1. Capture the old effective model with the same provider, packages and options you intend to use for the refactor. Include resolved object/column names, CLR/store types, facets, keys, relationships, views, indexes, constraints and generated-value strategy.
+1. Capture the old effective model with the same provider, packages and options you intend to use for the refactor. Include resolved object/column names, CLR/store types, facets, keys, relationships, views, indexes, constraints, generated-value strategy and concurrency tokens.
 2. Compare old and new relational metadata and generated create SQL. For an existing model, generate a prospective migration against the existing snapshot in an isolated copy if useful. Expect no schema-affecting operations for a mapping-only refactor. Inspect SQL artifacts for procedures and views separately.
 3. Investigate any unexpected rename, drop, constraint change, default or identity change before deploying. Where equivalent relational metadata can still change application behavior, test representative reads and writes on the target provider. Document skipped checks.

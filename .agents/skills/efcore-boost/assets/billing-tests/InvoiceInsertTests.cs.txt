@@ -32,13 +32,15 @@ public sealed class InvoiceInsertTests
 
         using var writes = new BillingWrites(configuration, "Test");
         var customer = new Customer { DisplayName = "Example Customer" };
+        var customerPublicId = customer.PublicId;
+        Assert.AreNotEqual(Guid.Empty, customerPublicId);
         writes.Customers.Add(customer);
         var invoice = new Invoice { Customer = customer, Number = "INV-001", Total = 123.4500m };
         writes.Invoices.Add(invoice);
         await writes.SaveChangesAsync(ct);
 
         Assert.IsGreaterThan(0L, invoice.Id);
-        Assert.AreNotEqual(Guid.Empty, customer.PublicId);
+        Assert.AreEqual(customerPublicId, customer.PublicId);
         using var reads = new BillingReads(configuration, "Test");
         var saved = await reads.Invoices.RowByKeyUnTrackedAsync(ct, invoice.Id);
         Assert.IsNotNull(saved);
