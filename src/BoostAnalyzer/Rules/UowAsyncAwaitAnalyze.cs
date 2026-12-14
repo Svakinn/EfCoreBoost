@@ -37,6 +37,11 @@ namespace BoostAnalyzer.Rules
             "SaveChangesAndNewAsync"
         };
 
+        static readonly string[] CurrentUowMethods =
+        {
+            "RunInTransactionAsync", "ExecuteNonQueryAsync", "ExecuteAdminDbSqlScriptAsync", "RunRoutineNonQueryAsync"
+        };
+
         private static readonly LocalizableString Title = new LocalizableResourceString(nameof(Resources.AnalyzerTitle), Resources.ResourceManager, typeof(Resources));
         private static readonly LocalizableString MessageFormat = new LocalizableResourceString(nameof(Resources.AnalyzerMessageFormat), Resources.ResourceManager, typeof(Resources));
         private static readonly LocalizableString Description = new LocalizableResourceString(nameof(Resources.AnalyzerDescription), Resources.ResourceManager, typeof(Resources));
@@ -69,7 +74,9 @@ namespace BoostAnalyzer.Rules
             if (!(symbolInfo.Symbol is IMethodSymbol methodSymbol)) return;
             // Method name must be SaveChangesAsync
             var name = methodSymbol.Name;
-            if (Array.IndexOf(TargetNames, name) < 0) return;
+            if (Array.IndexOf(TargetNames, name) < 0 &&
+                (methodSymbol.ContainingNamespace.ToDisplayString() != "EfCore.Boost.UOW" || Array.IndexOf(CurrentUowMethods, name) < 0))
+                return;
             // Must return Task or Task<T>
             if (!BoostQueryHelpers.IsTaskLike(methodSymbol.ReturnType)) return;
             // At this point we know:

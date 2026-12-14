@@ -14,7 +14,7 @@ The folders are created for each migration flavor under the /Migrations folder (
 param(
     [string]$ProjectDir,
     [string]$ConnName = "TestPg",
-    [string]$SqlOutFileName = "Migrations\DbDeploy_PgSQL.pgsql"
+    [string]$SqlOutFileName = "Migrations\DbDeploy_PgSql.pgsql"
 )
 
 # If no ProjectDir passed, infer from script location:
@@ -37,7 +37,7 @@ Write-Host "ConnName:     $ConnName"
 Write-Host ""
 
 # Import helpers relative to this script
-$helperPath = Join-Path $PSScriptRoot "helpers.ps1"
+$helperPath = Join-Path $PSScriptRoot "Helpers.ps1"
 . $helperPath
 
 # Make sure we have PgSQL as current provider
@@ -49,7 +49,7 @@ $migrations = @(
 
 $filesInOrder = @(
     "Migrations/PgSQL/InitDbTest.pgsql",
-    "SQL/PgSQL.pgsql"
+    "SQL/PgSql.pgsql"
 )
 
 foreach ($m in $migrations) {

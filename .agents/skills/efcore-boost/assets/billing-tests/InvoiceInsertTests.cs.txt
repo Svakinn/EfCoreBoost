@@ -1,0 +1,50 @@
+using Billing;
+using EfCore.Boost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.VisualStudio.TestTools.UnitTesting;
+using Testcontainers.PostgreSql;
+
+namespace Billing.Tests;
+
+[TestClass]
+public sealed class InvoiceInsertTests
+{
+    [TestMethod]
+    public async Task SavesInvoiceWithGeneratedKey()
+    {
+        await using var database = new PostgreSqlBuilder("postgres:16.3")
+            .WithDatabase("billing_test")
+            .Build();
+        await database.StartAsync(TestContext.CancellationToken);
+        var ct = TestContext.CancellationToken;
+
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["DefaultAppConnName"] = "Test",
+            ["DBConnections:Test:Provider"] = "PostgreSql",
+            ["DBConnections:Test:ConnectionString"] = database.GetConnectionString(),
+            ["DBConnections:Test:Postgres:ServerVersion"] = "16.3"
+        }).Build();
+        // This insert smoke test needs tables only. Deployment tests should apply the actual SQL artifacts.
+        using (var setup = SecureContextFactory.CreateDbContext<BillingContext>(configuration))
+            await setup.Database.EnsureCreatedAsync(ct);
+
+        using var writes = new BillingWrites(configuration, "Test");
+        var customer = new Customer { DisplayName = "Example Customer" };
+        writes.Customers.Add(customer);
+        var invoice = new Invoice { Customer = customer, Number = "INV-001", Total = 123.4500m };
+        writes.Invoices.Add(invoice);
+        await writes.SaveChangesAsync(ct);
+
+        Assert.IsGreaterThan(0L, invoice.Id);
+        Assert.AreNotEqual(Guid.Empty, customer.PublicId);
+        using var reads = new BillingReads(configuration, "Test");
+        var saved = await reads.Invoices.RowByKeyUnTrackedAsync(ct, invoice.Id);
+        Assert.IsNotNull(saved);
+        Assert.AreEqual(invoice.PublicId, saved.PublicId);
+        Assert.AreEqual(123.4500m, saved.Total);
+    }
+
+    public TestContext TestContext { get; set; } = null!;
+}

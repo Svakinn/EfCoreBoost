@@ -158,7 +158,14 @@ The migration workflow is intentionally split into two distinct steps:
 
 ### Why the Split?
 
-The separation between `create` and `update` (migrate) is intentional and reflects how database environments are typically managed in real-world scenarios.
+For an existing database, select the incremental SQL for the migration already deployed there.
+For example, from the migration project directory:
+
+~~~powershell
+dotnet run -- MyDb migrate --script Migrations/DbDeploy_PgSQL-1.pgsql
+~~~
+
+The file path is resolved from the current working directory. Omitting `--script` selects the provider baseline for a fresh database.
 
 There are two primary reasons for this design:
 

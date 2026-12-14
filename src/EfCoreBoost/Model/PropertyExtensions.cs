@@ -223,10 +223,16 @@ public static class EfBoostPropertyExtensions
     // Class-level helpers
     public static EntityTypeBuilder<T> HasDbSchema<T>(this EntityTypeBuilder<T> builder, string schema, string? table = null) where T : class
     {
-        builder.ToTable(table ?? builder.Metadata.ClrType.Name, schema);
+        var tableName = table ?? builder.Metadata.ClrType.Name;
+        builder.Metadata.SetAnnotation(EfBoostAnnotationNames.DbSchema, schema);
+        builder.Metadata.SetAnnotation(EfBoostAnnotationNames.DbTableName, tableName);
+        builder.ToTable(tableName, schema);
         return builder;
     }
 
+    /// <summary>
+    /// Configures the key properties of a view entity. Use ToView to specify its physical mapping.
+    /// </summary>
     public static EntityTypeBuilder<T> HasViewKey<T>(this EntityTypeBuilder<T> builder, params string[] propertyNames) where T : class
     {
         builder.HasKey(propertyNames);

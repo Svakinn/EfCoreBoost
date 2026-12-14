@@ -37,6 +37,11 @@ namespace BoostAnalyzer.Rules
             "BeginTransactionSynchronized"
         };
 
+        static readonly string[] CurrentUowMethods =
+        {
+            "RunInTransactionSynchronized", "ExecuteNonQuerySynchronized", "ExecuteAdminDbSqlScriptSynchronized", "RunRoutineNonQuerySynchronized"
+        };
+
         static readonly LocalizableString Title =
             new LocalizableResourceString(nameof(Resources.UowSyncInAsyncTitle), Resources.ResourceManager, typeof(Resources));
         static readonly LocalizableString MessageFormat =
@@ -73,7 +78,9 @@ namespace BoostAnalyzer.Rules
             var model = context.SemanticModel;
             if (!(model.GetSymbolInfo(invocation, context.CancellationToken).Symbol is IMethodSymbol methodSymbol)) return;
             var name = methodSymbol.Name;
-            if (Array.IndexOf(SyncMethods, name) < 0) return;
+            if (Array.IndexOf(SyncMethods, name) < 0 &&
+                (methodSymbol.ContainingNamespace.ToDisplayString() != "EfCore.Boost.UOW" || Array.IndexOf(CurrentUowMethods, name) < 0))
+                return;
             // For nicer squiggle, try to locate the method name token
             Location location = invocation.GetLocation();
             if (invocation.Expression is MemberAccessExpressionSyntax memberAccess)

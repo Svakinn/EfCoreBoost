@@ -1,0 +1,79 @@
+using System.ComponentModel.DataAnnotations;
+using System.ComponentModel.DataAnnotations.Schema;
+using EfCore.Boost.Model.Attributes;
+using Microsoft.EntityFrameworkCore;
+
+namespace Billing;
+
+[Index(nameof(PublicId), IsUnique = true)]
+public sealed class Customer
+{
+    [DbAutoUid]
+    public long Id { get; set; }
+
+    [DbGuid]
+    public Guid PublicId { get; set; }
+
+    [Name]
+    public required string DisplayName { get; set; }
+
+    public ICollection<Invoice> Invoices { get; set; } = [];
+}
+
+[Index(nameof(Number), IsUnique = true)]
+[Index(nameof(PublicId), IsUnique = true)]
+public sealed class Invoice
+{
+    [DbAutoUid]
+    public long Id { get; set; }
+
+    [StrShort]
+    public required string Number { get; set; }
+
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public Guid PublicId { get; set; } = Guid.NewGuid();
+
+    [Money]
+    public decimal Total { get; set; }
+
+    public long CustomerId { get; set; }
+
+    [ForeignKey(nameof(CustomerId))]
+    public Customer Customer { get; set; } = null!;
+
+    public ICollection<InvoiceLine> Lines { get; set; } = [];
+}
+
+public sealed class Product
+{
+    [Key, DatabaseGenerated(DatabaseGeneratedOption.None), StrCode]
+    public required string Code { get; set; }
+
+    [Name]
+    public required string DisplayName { get; set; }
+}
+
+[PrimaryKey(nameof(InvoiceId), nameof(LineNo))]
+public sealed class InvoiceLine
+{
+    public long InvoiceId { get; set; }
+
+    [DatabaseGenerated(DatabaseGeneratedOption.None)]
+    public int LineNo { get; set; }
+
+    [Qty]
+    public decimal Quantity { get; set; }
+
+    [ForeignKey(nameof(InvoiceId))]
+    public Invoice Invoice { get; set; } = null!;
+}
+
+[ViewKey(nameof(Id))]
+public sealed class InvoiceSummary
+{
+    public long Id { get; set; }
+    public long CustomerId { get; set; }
+
+    [Money]
+    public decimal Total { get; set; }
+}

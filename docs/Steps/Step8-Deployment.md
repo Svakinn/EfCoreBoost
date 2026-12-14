@@ -84,10 +84,12 @@ This runs the provider-specific creation script (e.g., `MsSqlCreateDb.sql`) usin
 ```
 
 #### 2. Apply Migrations (`migrate`)
-This executes the `DbDeploy_*.sql` script (e.g., `DbDeploy_MsSql.sql`) located in the `Migrations` folder. This script is a "package" containing all EF Core table definitions plus your custom manual SQL for views (`PetDetails`).
+This executes the `DbDeploy_*.sql` script (e.g., `DbDeploy_MsSQL.sql`) located in the `Migrations` folder. This script is a "package" containing all EF Core table definitions plus your custom manual SQL for views (`PetDetails`).
 ```bash
 ./MyPets.Migrate MsMyPets migrate
 ```
+
+For an existing database, use `migrate --script <path>` with the reviewed incremental artifact for the selected provider and the migration already applied to the database.
 
 #### 3. Import Seed Data (`import`)
 This executes the `ImportService.cs` logic. It reads the CSV files from the `Data/CSV` folder and populates your tables.

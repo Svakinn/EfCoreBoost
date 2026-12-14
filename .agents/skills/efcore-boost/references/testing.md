@@ -1,0 +1,16 @@
+# Verification and integration tests
+
+## Offline checks
+
+Compile the consuming project against its resolved NuGet references. Inspect effective `context.Model` and use `context.Database.GenerateCreateScript()` for a baseline SQL inspection when supported. Verify keys, generation, indexes, nullability, shadow FKs, lengths, precision/scale, defaults, object names and delete actions. Inspect version-token and view metadata when relevant. For PostgreSQL and MySQL, set the server-version options appropriate to the installed provider. MySQL server auto-detection may open a connection. A model-only test can run without one when its version is configured.
+
+For a schema-preserving refactor, keep the old metadata and generated SQL as a baseline and compare against the same EF/provider package versions after the edit. Use model-diff operations or a throwaway migration against the previous snapshot if available. Review diagnostics or warnings against the actual fixtures. [Review checklist](review-checklist.md)
+
+Copy the [billing sample](../assets/billing/) to a temporary directory, strip each final `.txt` suffix, and restore the project. From that directory run `dotnet run -- sqlserver`, `dotnet run -- postgresql`, or `dotnet run -- mysql` to inspect that provider's model and create SQL offline. The sample pins Boost 10.0.6. Check the app's resolved packages before transplanting snippets. To exercise the integration test, create a sibling MSTest project that references Billing and uses supported `Microsoft.NET.Test.Sdk`, MSTest and `Testcontainers.PostgreSql` packages. Copy [InvoiceInsertTests.cs.txt](../assets/billing-tests/InvoiceInsertTests.cs.txt) as a C# test file. The sibling path keeps test assets outside the Billing project's source glob.
+
+## Live engines
+
+1. Before Docker-dependent tests, run `docker info`. When Docker is inaccessible, tell the developer whether the engine appears stopped, sandbox access failed, or a test actually ran and failed. Docker Desktop may need to start if the engine is stopped. Skip only the Docker-dependent work and continue with available offline checks. Avoid repeated container initialization. Starting Docker or changing its configuration requires explicit authorization.
+2. Reuse the application's integration fixtures or start a disposable engine with a pinned image. Feed the returned connection string through test-only configuration. Apply the real baseline/upgrade and separate SQL objects when testing deployment. For model-only insert smoke tests, a disposable `EnsureCreatedAsync` setup works without views or a migration history.
+3. Reopen from a second work unit to confirm persisted state. Verify rollback from outside the transaction, generated IDs and defaults, uniqueness and delete behavior, view and routine integration, and a stale update from two contexts when concurrency was requested. On bulk replay also check the next generated key. Exercise interrupted saves or connection replacement when changing lifetime code.
+4. Record tests run, providers/images, package versions and blocked cases. Generated SQL, mocks and model inspection establish offline behavior. Real engine results are required to claim transaction, DDL, translation or connection behavior under that engine. Azure SQL identity flows need a separately authorized Azure environment.

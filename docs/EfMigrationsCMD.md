@@ -181,7 +181,7 @@ These scripts are not theoretical. They actually run.
 
 ### 6.1 Helper Script (shared logic)
 
-This script (`helpers.ps1`) contains common logic used by the migration pipelines to ensure a consistent environment before running `dotnet ef` commands.
+This script (`Helpers.ps1`) contains common logic used by the migration pipelines to ensure a consistent environment before running `dotnet ef` commands.
 
 It provides the following functions:
 
@@ -204,7 +204,7 @@ This script:
 param(
     [string]$ProjectDir,
     [string]$ConnName = "TestPg",
-    [string]$SqlOutFileName = "Migrations\DbDeploy_PgSQL.pgsql"
+    [string]$SqlOutFileName = "Migrations\DbDeploy_PgSql.pgsql"
 )
 # If no ProjectDir passed, infer from script location:
 # script lives in /PS under the project folder
@@ -221,7 +221,7 @@ Write-Host "Project name: $Project"
 Write-Host "ConnName:     $ConnName"
 Write-Host ""
 # Import helpers relative to this script
-$helperPath = Join-Path $PSScriptRoot "helpers.ps1"
+$helperPath = Join-Path $PSScriptRoot "Helpers.ps1"
 . $helperPath
 # Make sure we have PgSQL as current provider
 Set-MigrationProvider -ProjectDir $ProjectDir -Provider "PgSQL"
@@ -230,7 +230,7 @@ $migrations = @(
 )
 $filesInOrder = @(
     "Migrations/PgSQL/InitDbTest.pgsql",
-    "SQL/PgSQL.pgsql"
+    "SQL/PgSql.pgsql"
 )
 foreach ($m in $migrations) {
     Write-Host "-> Creating migration $($m.Name) ($($m.Context))"

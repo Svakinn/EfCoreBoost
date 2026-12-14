@@ -1,0 +1,4 @@
+interface:
+  display_name: "EfCore.Boost"
+  short_description: "Build and review EfCore.Boost persistence"
+  default_prompt: "Use $efcore-boost to implement or review persistence in this .NET application."

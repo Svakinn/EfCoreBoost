@@ -44,6 +44,13 @@ namespace BoostAnalyzer.Rules
             "QueryWithODataAsync"
         };
 
+        static readonly string[] CurrentRepoMethods =
+        {
+            "RowByKeyUnTrackedAsync", "RowByKeyTrackedAsync", "RowByIdUnTrackedAsync", "RowByIdTrackedAsync",
+            "RowUnTrackedAsync", "RowTrackedAsync", "QueryUnTrackedAsync", "AnyAsync", "GetStringScalarAsync",
+            "FilterODataAsync", "MaterializeODataAsync", "MaterializeODataShapedAsync", "ReloadAsync"
+        };
+
         static readonly LocalizableString Title =
             new LocalizableResourceString(nameof(Resources.RepoAsyncAwaitTitle), Resources.ResourceManager, typeof(Resources));
         static readonly LocalizableString MessageFormat =
@@ -85,7 +92,9 @@ namespace BoostAnalyzer.Rules
             if (!(semanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is IMethodSymbol methodSymbol)) return;
             // Filter by name
             var name = methodSymbol.Name;
-            if (Array.IndexOf(TargetNames, name) < 0) return;
+            if (Array.IndexOf(TargetNames, name) < 0 &&
+                (methodSymbol.ContainingNamespace.ToDisplayString() != "EfCore.Boost.DbRepo" || Array.IndexOf(CurrentRepoMethods, name) < 0))
+                return;
             // Must be Task / Task<T>
             if (!BoostQueryHelpers.IsTaskLike(methodSymbol.ReturnType)) return;
             // Nice squiggle on the method name if possible

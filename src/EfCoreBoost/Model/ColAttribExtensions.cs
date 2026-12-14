@@ -21,7 +21,7 @@ namespace EfCore.Boost.Model
             foreach (var entity in modelBuilder.Model.GetEntityTypes())
             {
                 var clr = entity.ClrType;
-                var isView = Attribute.IsDefined(clr, typeof(ViewKeyAttribute), inherit: false);
+                var isView = entity.GetViewName() != null && entity.GetTableName() == null;
                 var conCurrCount = 0;
                 foreach (var pi in clr.GetProperties(BindingFlags.Instance | BindingFlags.Public))
                 {
@@ -30,7 +30,8 @@ namespace EfCore.Boost.Model
 
                     // 1) DbGuid
                     var dbGuidAttr = pi.GetCustomAttribute<DbGuidAttribute>();
-                    if (dbGuidAttr != null)
+                    if (dbGuidAttr != null || (prop.FindAnnotation(EfBoostAnnotationNames.DbGuid) != null &&
+                        prop.GetDefaultValueSql() == null && prop.FindAnnotation(RelationalAnnotationNames.DefaultValue) == null))
                         EfBoostPropertyConfiguration.ApplyDbGuid(prop, isSqlServer, isNpgsql, isMySql);
 
                     // 1b) DbDefaultCurrentUtc
@@ -38,7 +39,7 @@ namespace EfCore.Boost.Model
                         EfBoostPropertyConfiguration.ApplyDbDefaultCurrentUtc(prop, isSqlServer, isNpgsql, isMySql);
                     // 2) DbUid
                     var dbUidAttr = pi.GetCustomAttribute<DbAutoUidAttribute>();
-                    if (dbUidAttr != null && !isView)
+                    if (!isView && (dbUidAttr != null || prop.FindAnnotation(EfBoostAnnotationNames.DbAutoUid) != null))
                         EfBoostPropertyConfiguration.ApplyDbAutoUid(entity, prop, isSqlServer, isNpgsql, isMySql);
                     // 3) String length attributes
                     if (pi.PropertyType == typeof(string))

@@ -33,9 +33,11 @@ namespace EfCore.Boost.Design
         /// </returns>
         public TContext CreateDbContext(string[] args)
         {
+            var directory = Directory.GetCurrentDirectory();
+            var settingsFile = File.Exists(Path.Combine(directory, "appsettings.json")) ? "appsettings.json" : "AppSettings.json";
             var cfg = new ConfigurationBuilder()
-                .SetBasePath(Directory.GetCurrentDirectory())
-                .AddJsonFile("appsettings.json", optional: true)
+                .SetBasePath(directory)
+                .AddJsonFile(settingsFile, optional: true)
                 .AddEnvironmentVariables()
                 .Build();
 

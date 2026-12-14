@@ -22,9 +22,8 @@ And when you slip, the IDE can offer a one-click repair via **code fixers**.
 | **EFB0002** | Don’t use sync UOW calls inside `async` methods | `SaveChangesSynchronized()` blocks inside `async` |
 | **EFB0003** | Don’t execute EF queries synchronously inside `async` methods | `ToList()` inside `async` -> thread blocking |
 | **EFB0004** | Don’t block on EF async queries inside `async` methods | `.Result/.Wait()/GetResult()` -> deadlocks, starvation |
-| **EFB0005** | Async repository calls must be awaited | `repo.ByKeyAsync(id);` fire-and-forget |
-| **EFB0006** | Don’t use sync repository calls inside `async` methods | `ByKeySynchronized()` blocks inside `async` |
-| **EFB0007** | (Analyzer only) Avoid sync repo methods in async codepaths | Same intent as EFB0006, but broader sync repo surface |
+| **EFB0005** | Async repository calls must be awaited | `repo.RowByKeyUnTrackedAsync(id);` fire-and-forget |
+| **EFB0006** | Don’t use sync repository calls inside `async` methods | `RowByKeyUnTrackedSynchronized()` blocks inside `async` |
 
 > Note: Code fix availability depends on the rule. In this set, fixers exist for **EFB0001–EFB0006**.
 
@@ -93,7 +92,7 @@ public async Task UpdateAsync()
 
 ### Code fix
 ✅ Renames to the mapped async counterpart and adds `await`.
-Example: `CommitTransactionSynchronized()` -> `await CommitTransactionAsync()`.
+Example: `SaveChangesSynchronized()` -> `await SaveChangesAsync()`.
 
 ---
 
@@ -171,7 +170,7 @@ If you don’t await them, you get:
 ```csharp
 public async Task LoadAsync()
 {
-    _uow.Customers.ByKeyAsync(13); // EFB0005
+    _uow.Customers.RowByKeyUnTrackedAsync(13); // EFB0005
 }
 ```
 
@@ -179,7 +178,7 @@ public async Task LoadAsync()
 ```csharp
 public async Task LoadAsync()
 {
-    await _uow.Customers.ByKeyAsync(13);
+    await _uow.Customers.RowByKeyUnTrackedAsync(13);
 }
 ```
 
@@ -200,7 +199,7 @@ Same story as EFB0002: blocking in async codepaths reduces throughput and increa
 ```csharp
 public async Task<Customer?> GetAsync(long id)
 {
-    return _uow.Customers.ByKeySynchronized(id); // EFB0006
+    return _uow.Customers.RowByKeyUnTrackedSynchronized(id); // EFB0006
 }
 ```
 
@@ -208,27 +207,12 @@ public async Task<Customer?> GetAsync(long id)
 ```csharp
 public async Task<Customer?> GetAsync(long id)
 {
-    return await _uow.Customers.ByKeyAsync(id);
+    return await _uow.Customers.RowByKeyUnTrackedAsync(id);
 }
 ```
 
 ### Code fix
 ✅ Renames `*Synchronized` -> `*Async` and adds `await`.
-
----
-
-## EFB0007 — Avoid sync repository methods in async codepaths (analyzer only)
-
-### What it catches
-The analyzer flags sync repo calls used inside `async` methods even when the method name is not strictly `*Synchronized()` (depending on your repo surface).
-
-### Why it matters
-It keeps “async all the way down” consistent across the repo API.
-
-### Fix
-Use the async equivalent and `await` it.
-
-> No code fix currently included for EFB0007.
 
 ---
 

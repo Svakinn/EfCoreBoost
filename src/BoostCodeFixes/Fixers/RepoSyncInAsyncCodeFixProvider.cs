@@ -67,7 +67,9 @@ namespace BoostAnalyzer.Fixers
             if (!syncName.EndsWith("Synchronized"))
                 return document;
 
-            var asyncName = syncName.Substring(0, syncName.Length - "Synchronized".Length) + "Async";
+            var asyncName = syncName == "RowUntTackedSynchronized"
+                ? "RowUnTrackedAsync"
+                : syncName.Substring(0, syncName.Length - "Synchronized".Length) + "Async";
 
             if (!(invocation.Expression is MemberAccessExpressionSyntax memberAccess))
                 return document;

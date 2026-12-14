@@ -16,7 +16,7 @@ namespace BoostX.Migrate
         /// Parses command-line arguments and dispatches to the appropriate command handler.
         /// </summary>
         /// <param name="args">
-        /// Command-line arguments: [connName] [command]
+        /// Command-line arguments: [connName] [command] [--script path]
         /// command: check, createdb, migrate, import.
         /// </param>
         private static async Task Main(string[] args)
@@ -35,6 +35,7 @@ namespace BoostX.Migrate
             // Named arguments logic
             string? connName = null;
             string? command = null;
+            string? scriptPath = null;
             var positionalArgs = new List<string>();
             for (int i = 0; i < args.Length; i++)
             {
@@ -48,6 +49,21 @@ namespace BoostX.Migrate
                 {
                     if (i + 1 < args.Length)
                         command = args[++i].ToLowerInvariant();
+                }
+                else if (arg == "--script" || arg.StartsWith("--script=", StringComparison.Ordinal))
+                {
+                    if (arg != "--script")
+                        scriptPath = args[i]["--script=".Length..];
+                    else if (i + 1 < args.Length && !args[i + 1].StartsWith('-'))
+                        scriptPath = args[++i];
+                    else
+                        scriptPath = null;
+                    if (string.IsNullOrWhiteSpace(scriptPath))
+                    {
+                        Console.Error.WriteLine("--script requires a path to a deployment SQL file.");
+                        Environment.ExitCode = 2;
+                        return;
+                    }
                 }
                 else if (arg.StartsWith("--") || arg.StartsWith("-"))
                 {
@@ -68,6 +84,12 @@ namespace BoostX.Migrate
             // Default command
             if (string.IsNullOrEmpty(command))
                 command = "check";
+            if (scriptPath != null && command is not ("migrate" or "update"))
+            {
+                Console.Error.WriteLine("--script can only be used with migrate or update.");
+                Environment.ExitCode = 2;
+                return;
+            }
             if (string.IsNullOrWhiteSpace(connName))
             {
                 Console.WriteLine("Error: Connection name not specified.");
@@ -83,7 +105,7 @@ namespace BoostX.Migrate
                 else if (command == "createdb" || command == "create")
                     await HandleCreateDb(configuration, connName);
                 else if (command == "migrate" || command == "update")
-                    await HandleMigrate(configuration, connName);
+                    await HandleMigrate(configuration, connName, scriptPath);
                 else if (command == "import")
                     await HandleImport(configuration, connName);
                 else
@@ -94,6 +116,7 @@ namespace BoostX.Migrate
             }
             catch (Exception ex)
             {
+                Environment.ExitCode = 1;
                 Console.WriteLine($"Error executing command '{command}': {ex.Message}");
                 if (ex.InnerException != null)
                     Console.WriteLine($"Inner error: {ex.InnerException.Message}");
@@ -110,11 +133,12 @@ namespace BoostX.Migrate
             Console.WriteLine("Options:");
             Console.WriteLine("  --connection, --conn  Name of the connection to use.");
             Console.WriteLine("  --command, --cmd     Command to execute (default: check).");
+            Console.WriteLine("  --script <path>      Reviewed SQL file for migrate/update, relative to the current directory or absolute.");
             Console.WriteLine("");
             Console.WriteLine("Commands:");
             Console.WriteLine("  check                Checks database status and pending migrations.");
             Console.WriteLine("  createdb / create    Creates the database if it doesn't exist.");
-            Console.WriteLine("  migrate / update     Runs pending migrations.");
+            Console.WriteLine("  migrate / update     Applies the baseline SQL or the file selected by --script.");
             Console.WriteLine("  import               Imports seed data.");
             Console.WriteLine("");
             Console.WriteLine("Examples:");
@@ -183,9 +207,9 @@ namespace BoostX.Migrate
             string folder = isCreate ? "SQL" : "Migrations";
             string fileName = dbType switch
             {
-                DatabaseType.SqlServer => isCreate ? "MsSqlCreateDb.sql" : "DbDeploy_MsSql.sql",
-                DatabaseType.PostgreSql => isCreate ? "PgSqlCreateDb.pgsql" : "DbDeploy_PgSql.pgsql",
-                DatabaseType.MySql => isCreate ? "MySqlCreateDb.mysql" : "DbDeploy_MySql.mysql",
+                DatabaseType.SqlServer => isCreate ? "MsSqlCreateDb.sql" : "DbDeploy_MsSQL.sql",
+                DatabaseType.PostgreSql => isCreate ? "PgSqlCreateDb.pgsql" : "DbDeploy_PgSQL.pgsql",
+                DatabaseType.MySql => isCreate ? "MySqlCreateDb.mysql" : "DbDeploy_MySQL.mysql",
                 _ => throw new Exception($"Unsupported database type for scripts: {dbType}")
             };
             return Path.Combine(AppDomain.CurrentDomain.BaseDirectory, folder, fileName);
@@ -207,16 +231,19 @@ namespace BoostX.Migrate
         }
 
         /// <summary>
-        /// Executes the database migration script to update the schema to the latest version.
+        /// Applies the baseline script or an explicitly selected deployment script.
         /// </summary>
         /// <param name="configuration">Application configuration.</param>
         /// <param name="connName">Name of the connection to migrate.</param>
-        private static async Task HandleMigrate(IConfiguration configuration, string connName)
+        /// <param name="scriptPath">Path to a reviewed deployment script. Null selects the provider baseline.</param>
+        private static async Task HandleMigrate(IConfiguration configuration, string connName, string? scriptPath)
         {
+            var selectedPath = scriptPath == null ? null : Path.GetFullPath(scriptPath);
+            var selectedSql = selectedPath == null ? null : await File.ReadAllTextAsync(selectedPath);
             using var uow = new BoostXUow(configuration, connName);
-            var sqlFile = GetSqlScriptPath(uow.DbType, false);
+            var sqlFile = selectedPath ?? GetSqlScriptPath(uow.DbType, false);
             Console.WriteLine($"Executing migration script: {sqlFile}");
-            var sql = await File.ReadAllTextAsync(sqlFile);
+            var sql = selectedSql ?? await File.ReadAllTextAsync(sqlFile);
             // Script contains own transactions, therefore, cannot run in transaction here
             await uow.ExecSqlScriptAsync(sql);
             Console.WriteLine("Migration completed successfully.");

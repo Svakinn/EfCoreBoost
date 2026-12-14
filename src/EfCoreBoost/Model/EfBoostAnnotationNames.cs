@@ -4,6 +4,8 @@ internal static class EfBoostAnnotationNames
 {
     public const string DbAutoUid = "EfBoost:DbAutoUid";
     public const string DbGuid = "EfBoost:DbGuid";
+    public const string DbSchema = "EfBoost:DbSchema";
+    public const string DbTableName = "EfBoost:DbTableName";
     public const string StrShort = "EfBoost:StrShort";
     public const string StrCode = "EfBoost:StrCode";
     public const string StrMed = "EfBoost:StrMed";

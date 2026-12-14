@@ -8,7 +8,7 @@
     <!-- NuGet basics -->
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
     <PackageId>EfCore.Boost</PackageId>
-    <Version>10.0.7</Version>
+    <Version>10.0.8</Version>
     <IsPackable>true</IsPackable>
     <Authors>Sveinn S. Erlendsson</Authors> 
     <PackageProjectUrl>https://github.com/Svakinn/EfCoreBoost</PackageProjectUrl>
@@ -39,17 +39,17 @@ Bugfix: Patched to not stack up connections when SaveChanesAndNew is used freque
 	  <None Include="icon.png" Pack="true" PackagePath="\" />
   </ItemGroup>
   <ItemGroup>
-      <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.14" />
-      <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.14" />
-      <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.14" />
-      <PackageReference Include="Microsoft.AspNetCore.OData" Version="9.4.1" />
-      <PackageReference Include="Microsoft.OData.Core" Version="8.4.4" />
-      <PackageReference Include="Microsoft.OData.Edm" Version="8.4.4" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore.Relational" Version="10.0.16" />
+      <PackageReference Include="Microsoft.EntityFrameworkCore.SqlServer" Version="10.0.16" />
+      <PackageReference Include="Microsoft.AspNetCore.OData" Version="9.7.0" />
+      <PackageReference Include="Microsoft.OData.Core" Version="8.5.0" />
+      <PackageReference Include="Microsoft.OData.Edm" Version="8.5.0" />
       <PackageReference Include="Microting.EntityFrameworkCore.MySql" Version="10.0.13" />
       <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.3" />
-      <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.14" />
-      <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.14" />
-      <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.14" />
+      <PackageReference Include="Microsoft.Extensions.Configuration" Version="10.0.16" />
+      <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="10.0.16" />
+      <PackageReference Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="10.0.16" />
       <PackageReference Include="System.Security.Cryptography.Pkcs" Version="10.0.14" />
       <PackageReference Include="System.Security.Cryptography.ProtectedData" Version="10.0.14" />
   </ItemGroup>

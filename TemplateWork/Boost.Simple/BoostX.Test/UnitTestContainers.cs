@@ -192,15 +192,18 @@ namespace BoostX.Test
             var myBuilder = new MySqlBuilder("mysql:8.0")
                 .WithUsername("root")
                 .WithPassword("root")
-                .WithCommand("--default-authentication-plugin=mysql_native_password")
                 .Build();
             await myBuilder.StartAsync();
-            var newConnString = myBuilder.GetConnectionString();
-            var connBuilder = new MySqlConnector.MySqlConnectionStringBuilder(newConnString) { Database = dbName };
+            var connBuilder = new MySqlConnector.MySqlConnectionStringBuilder(myBuilder.GetConnectionString())
+            {
+                Database = dbName,
+                Password = "root",
+                PersistSecurityInfo = true
+            };
             var overrides = new Dictionary<string, string?>
             {
                 ["DefaultAppConnName"] = connName,
-                [$"DBConnections:{connName}:ConnectionString"] = connBuilder.ToString(),
+                [$"DBConnections:{connName}:ConnectionString"] = connBuilder.ConnectionString,
                 [$"DBConnections:{connName}:Provider"] = "MySql"
             };
             var cfg = BuildConfig(overrides);

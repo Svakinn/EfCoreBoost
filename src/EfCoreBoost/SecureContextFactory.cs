@@ -8,6 +8,7 @@ using EfCore.Boost.Model;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Configuration;
 using System.Data.Common;
 // Optional but sometimes helps with tooling
@@ -22,6 +23,9 @@ namespace EfCore.Boost
     /// </summary>
     public static class SecureContextFactory
     {
+        private static readonly MemoryCache AzureTokenCallbacks = new(new MemoryCacheOptions());
+        private static readonly object AzureTokenCallbacksLock = new();
+
         /// <summary>
         /// Creates a <see cref="DbContext"/> instance using configuration settings.
         /// </summary>
@@ -134,28 +138,32 @@ namespace EfCore.Boost
             string? clientSecret)
         {
             var sqlBuilder = new SqlConnectionStringBuilder(connectionString);
-            var sqlConnection = new SqlConnection(sqlBuilder.ConnectionString);
-            if (!useAzure) return sqlConnection;
+            if (!useAzure)
+                return new SqlConnection(sqlBuilder.ConnectionString);
 
-            var azureUrl = "https://database.windows.net/.default";
-            var scope = new TokenRequestContext([azureUrl]);
-            TokenCredential credential;
-            if (useManagedIdentity)
-            {
-                credential = string.IsNullOrEmpty(clientId)
-                    ? new DefaultAzureCredential()
-                    : new ManagedIdentityCredential(clientId);
-            }
-            else
-            {
-                if (string.IsNullOrEmpty(tenantId) || string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(clientSecret))
-                    throw new ArgumentException("Azure authentication requires tenantId, clientId, and clientSecret when UseManagedIdentity is false.");
-                credential = new ClientSecretCredential(tenantId, clientId, clientSecret);
-            }
+            if (!useManagedIdentity && (string.IsNullOrEmpty(tenantId) || string.IsNullOrEmpty(clientId) || string.IsNullOrEmpty(clientSecret)))
+                throw new ArgumentException("Azure authentication requires tenantId, clientId, and clientSecret when UseManagedIdentity is false.");
 
-            var accessToken = credential.GetToken(scope, CancellationToken.None);
-            sqlConnection.AccessToken = accessToken.Token;
-            return sqlConnection;
+            // SqlClient uses the callback as part of the pool key. Reuse it only for the same configured identity.
+            var key = (useManagedIdentity, useManagedIdentity ? null : tenantId, clientId, useManagedIdentity ? null : clientSecret);
+            lock (AzureTokenCallbacksLock)
+            {
+                var callback = AzureTokenCallbacks.GetOrCreate<Func<SqlAuthenticationParameters, CancellationToken, Task<SqlAuthenticationToken>>>(key, entry =>
+                {
+                    entry.SlidingExpiration = TimeSpan.FromHours(1);
+                    TokenCredential credential = useManagedIdentity
+                        ? string.IsNullOrEmpty(clientId) ? new DefaultAzureCredential() : new ManagedIdentityCredential(clientId)
+                        : new ClientSecretCredential(tenantId!, clientId!, clientSecret!);
+                    return async (parameters, cancellationToken) =>
+                    {
+                        var resource = (parameters.Resource ?? "https://database.windows.net").TrimEnd('/');
+                        var scope = resource.EndsWith("/.default", StringComparison.Ordinal) ? resource : resource + "/.default";
+                        var token = await credential.GetTokenAsync(new TokenRequestContext([scope]), cancellationToken).ConfigureAwait(false);
+                        return new SqlAuthenticationToken(token.Token, token.ExpiresOn);
+                    };
+                });
+                return new SqlConnection(sqlBuilder.ConnectionString) { AccessTokenCallback = callback };
+            }
         }
 
         public static T CreateDbContext<T>(
@@ -174,13 +182,19 @@ namespace EfCore.Boost
             DbConnectionInfo? dbCfg = null
         )
         where T : DbContext
+            => CreateContextWithConnection<T>(connection, useAzure, provider, interceptors, migrationAssembly,
+                retryCount, maxRetryDelaySeconds, commandTimeoutSeconds, dbCfg, ownsSqlConnection: false);
+
+        private static T CreateContextWithConnection<T>(DbConnection connection, bool useAzure, string? provider,
+            IEnumerable<IInterceptor>? interceptors, string? migrationAssembly, int retryCount, int maxRetryDelaySeconds,
+            int? commandTimeoutSeconds, DbConnectionInfo? dbCfg, bool ownsSqlConnection) where T : DbContext
         {
             var prov = NormalizeProvider(provider);
             var optionsBuilder = new DbContextOptionsBuilder<T>();
             switch (prov)
             {
                 case "sqlserver":
-                    optionsBuilder.UseSqlServer(connection, contextOwnsConnection: false, sql =>
+                    optionsBuilder.UseSqlServer(connection, contextOwnsConnection: ownsSqlConnection, sql =>
                     {
                         if (commandTimeoutSeconds is { } to) sql.CommandTimeout(to);
                         if (!string.IsNullOrWhiteSpace(migrationAssembly))
@@ -314,31 +328,24 @@ namespace EfCore.Boost
         where T : DbContext
         {
             var prov = NormalizeProvider(provider);
+            if (prov == "sqlserver")
+            {
+                var connection = CreateSqlServerConnection(connectionString, useAzure, useManagedIdentity, tenantId, clientId, clientSecret);
+                try
+                {
+                    return CreateContextWithConnection<T>(connection, useAzure, prov, interceptors, migrationAssembly,
+                        retryCount, maxRetryDelaySeconds, commandTimeoutSeconds, dbCfg, ownsSqlConnection: true);
+                }
+                catch
+                {
+                    connection.Dispose();
+                    throw;
+                }
+            }
+
             var optionsBuilder = new DbContextOptionsBuilder<T>();
             switch (prov)
             {
-                case "sqlserver":
-                    var sqlConnection = CreateSqlServerConnection(connectionString, useAzure, useManagedIdentity, tenantId, clientId, clientSecret);
-                    optionsBuilder.UseSqlServer(sqlConnection, contextOwnsConnection: false, sql =>
-                    {
-                        if (commandTimeoutSeconds is { } to) sql.CommandTimeout(to);
-                        if (!string.IsNullOrWhiteSpace(migrationAssembly))
-                            sql.MigrationsAssembly(migrationAssembly);
-                        if (dbCfg?.MaxBatchSize is { } mbs) sql.MaxBatchSize(mbs);
-                        if (dbCfg?.SqlServerCompatibilityLevel is { } cl) sql.UseCompatibilityLevel(cl);
-
-                        // Auto-enable retries for Azure SQL unless explicitly disabled.
-                        var shouldEnableRetries = (dbCfg?.RetryEnabled ?? useAzure) && retryCount > 0;
-                        if (shouldEnableRetries)
-                        {
-                            sql.EnableRetryOnFailure(
-                                maxRetryCount: retryCount,
-                                maxRetryDelay: TimeSpan.FromSeconds(maxRetryDelaySeconds),
-                                errorNumbersToAdd: null // use built-in transient list
-                            );
-                        }
-                    });
-                    break;
                 case "postgresql":
                     optionsBuilder.UseNpgsql(connectionString, npgsql =>
                     {

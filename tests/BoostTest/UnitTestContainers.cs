@@ -1,4 +1,4 @@
-﻿//
+//
 // This test suite validates our Unit of Work (UOW) implementation against three database engines: SQL Server, PostgreSQL, and MySQL.
 //
 // Each test uses Testcontainers to spin up an isolated Docker instance of the target DB, applies EF Core migrations, executes
@@ -133,6 +133,16 @@ namespace BoostTest
             using (uow)
             {
                 await BasicSmokeAsync(uow, uow2, uowV);
+                const long replayId = 25_000;
+                var replay = new DbTest.MyTable { Id = replayId, LastChanged = DateTime.UtcNow, LastChangedBy = "rollback replay" };
+                var failure = new InvalidOperationException("Abort the explicit-ID import.");
+                var error = await Assert.ThrowsExactlyAsync<InvalidOperationException>(() => uow.RunInTransactionAsync(async ct =>
+                {
+                    await uow.MyTables.BulkInsertAsync([replay], includeIdentityValues: true, ct);
+                    throw failure;
+                }));
+                Assert.AreSame(failure, error);
+                Assert.IsNull(await uow2.MyTables.RowByKeyUnTrackedAsync(replayId), "The bulk-imported ID persisted after rollback.");
             }
         }
 
@@ -171,7 +181,7 @@ namespace BoostTest
             };
             var cfg = BuildConfig(overrides);
             var uow = CreateUow(cfg, connName);
-            await uow.ExecuteAdminDbSqlScriptAsync(await ReadSql("Sql/MsSqlCreateDb.sql"));
+            await uow.ExecuteAdminDbSqlScriptAsync(await ReadSql("SQL/MsSqlCreateDb.sql"));
             var uow2 = CreateUow(cfg, connName);
             await uow.ExecSqlScriptAsync(await ReadSql("Migrations/DbDeploy_MsSql.sql")); //Script contains own transactions, therefore, cannot run in transaction here
             var uowV = CreateUowView(cfg, connName);
@@ -196,9 +206,9 @@ namespace BoostTest
                 throw new Exception($"Azure test DB connection string must contain database name '{dbName}'");
             var uow = CreateUow(cc, connName);
             //NOTE: you may want to create the db manually and skip this call instead
-            await uow.ExecuteAdminDbSqlScriptAsync(await ReadSql("Sql/AzureCreateDb.sql"));
+            await uow.ExecuteAdminDbSqlScriptAsync(await ReadSql("SQL/AzureCreateDb.sql"));
             var uow2 = CreateUow(cc, connName);
-            await uow.ExecSqlScriptAsync(await ReadSql("Sql/AzurePrepareDb.sql")); //Clean up previous runs
+            await uow.ExecSqlScriptAsync(await ReadSql("SQL/AzurePrepareDb.sql")); //Clean up previous runs
             await uow.ExecSqlScriptAsync(await ReadSql("Migrations/DbDeploy_MsSql.sql")); //Normal SQL-Server Migrations
             var uowV = CreateUowView(cc, connName);
             return (uow, uow2, uowV);
@@ -217,20 +227,23 @@ namespace BoostTest
             const string connName = "TestMy";
             var myBuilder = new MySqlBuilder("mysql:8.0")
                 .WithUsername("root").WithPassword("root")
-                .WithCommand("--default-authentication-plugin=mysql_native_password")
                 .Build();
             await myBuilder.StartAsync();
-            var newConnString = myBuilder.GetConnectionString();
-            var connBuilder = new MySqlConnector.MySqlConnectionStringBuilder(newConnString) { Database = dbName };
+            var connBuilder = new MySqlConnector.MySqlConnectionStringBuilder(myBuilder.GetConnectionString())
+            {
+                Database = dbName,
+                Password = "root",
+                PersistSecurityInfo = true
+            };
             var overrides = new Dictionary<string, string?>
             {
                 ["DefaultAppConnName"] = connName,
-                [$"DBConnections:{connName}:ConnectionString"] = connBuilder.ToString(),
+                [$"DBConnections:{connName}:ConnectionString"] = connBuilder.ConnectionString,
                 [$"DBConnections:{connName}:Provider"] = "MySql"
             };
             var cfg = BuildConfig(overrides);
             var uow = CreateUow(cfg, connName);
-            await uow.ExecuteAdminDbSqlScriptAsync(await ReadSql("Sql/MySqlCreateDb.mysql"));
+            await uow.ExecuteAdminDbSqlScriptAsync(await ReadSql("SQL/MySqlCreateDb.mysql"));
             var uow2 = CreateUow(cfg, connName);
             await uow.ExecSqlScriptAsync(await ReadSql("Migrations/DbDeploy_MySql.mysql")); //Mysql does not handle any ddl in transactions
             var uowV = CreateUowView(cfg, connName);
@@ -268,7 +281,7 @@ namespace BoostTest
             };
             var cfg = BuildConfig(overrides);
             var uowMigrate = CreateUow(cfg, connName);
-            await uowMigrate.ExecuteAdminDbSqlScriptAsync(await ReadSql("Sql/PgSqlCreateDb.pgsql"));
+            await uowMigrate.ExecuteAdminDbSqlScriptAsync(await ReadSql("SQL/PgSqlCreateDb.pgsql"));
             Npgsql.NpgsqlConnection.ClearAllPools();
             await uowMigrate.ExecSqlScriptAsync(await ReadSql("Migrations/DbDeploy_PgSql.pgsql")); // Note: The migration script itself contains transactions, so we do not run in transaction here
             // Force Npgsql to refresh type mappings ("citext", etc.) for this database

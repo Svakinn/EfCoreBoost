@@ -1,4 +1,4 @@
-﻿//
+//
 // This test suite validates our Unit of Work (UOW) implementation against three database engines: SQL Server, PostgreSQL, and MySQL.
 //
 // Each test uses Testcontainers to spin up an isolated Docker instance of the target DB, applies EF Core migrations, executes
@@ -145,7 +145,7 @@ namespace BoostX.Test
             var uow = CreateUow(cfg, connName);
 
             await uow.ExecuteAdminDbSqlScriptAsync(await ReadSql(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SQL/MsSqlCreateDb.sql")));
-            await uow.ExecSqlScriptAsync(await ReadSql(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Migrations/DbDeploy_MsSql.sql")));
+            await uow.ExecSqlScriptAsync(await ReadSql(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Migrations/DbDeploy_MsSQL.sql")));
             await ImportAsync(uow); //Import data from CSV files
             return (msBuilder, uow);
         }
@@ -172,7 +172,7 @@ namespace BoostX.Test
             // You could run this once and then comment out the scripting, before further tests on Azure.
             // Perhaps daily testing should skip Azure all together.
             await uow.ExecuteAdminDbSqlScriptAsync(await ReadSql(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SQL/AzureCreateDb.sql")));
-            await uow.ExecSqlScriptAsync(await ReadSql(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Migrations/DbDeploy_MsSql.sql")));
+            await uow.ExecSqlScriptAsync(await ReadSql(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Migrations/DbDeploy_MsSQL.sql")));
             await ImportAsync(uow); //Import data from CSV files
             return (uow);
         }
@@ -190,21 +190,24 @@ namespace BoostX.Test
             var myBuilder = new MySqlBuilder("mysql:8.0")
                 .WithUsername("root")
                 .WithPassword("root")
-                .WithCommand("--default-authentication-plugin=mysql_native_password")
                 .Build();
             await myBuilder.StartAsync();
-            var newConnString = myBuilder.GetConnectionString();
-            var connBuilder = new MySqlConnector.MySqlConnectionStringBuilder(newConnString) { Database = dbName };
+            var connBuilder = new MySqlConnector.MySqlConnectionStringBuilder(myBuilder.GetConnectionString())
+            {
+                Database = dbName,
+                Password = "root",
+                PersistSecurityInfo = true
+            };
             var overrides = new Dictionary<string, string?>
             {
                 ["DefaultAppConnName"] = connName,
-                [$"DBConnections:{connName}:ConnectionString"] = connBuilder.ToString(),
+                [$"DBConnections:{connName}:ConnectionString"] = connBuilder.ConnectionString,
                 [$"DBConnections:{connName}:Provider"] = "MySql"
             };
             var cfg = BuildConfig(overrides);
             var uow = CreateUow(cfg, connName);
             await uow.ExecuteAdminDbSqlScriptAsync(await ReadSql(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SQL/MySqlCreateDb.mysql")));
-            await uow.ExecSqlScriptAsync(await ReadSql(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Migrations/DbDeploy_MySql.mysql")));
+            await uow.ExecSqlScriptAsync(await ReadSql(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Migrations/DbDeploy_MySQL.mysql")));
             await ImportAsync(uow); //Import data from CSV files
             return (myBuilder, uow);
         }
@@ -244,7 +247,7 @@ namespace BoostX.Test
             var uowMigrate = CreateUow(cfg, connName);
             await uowMigrate.ExecuteAdminDbSqlScriptAsync(await ReadSql(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "SQL/PgSqlCreateDb.pgsql")));
             Npgsql.NpgsqlConnection.ClearAllPools();
-            await uowMigrate.ExecSqlScriptAsync(await ReadSql(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Migrations/DbDeploy_PgSql.pgsql")));
+            await uowMigrate.ExecSqlScriptAsync(await ReadSql(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "Migrations/DbDeploy_PgSQL.pgsql")));
             // Force Npgsql to refresh type mappings ("citext", etc.) for this database
             var dbConn = (Npgsql.NpgsqlConnection) await uowMigrate.EnsureDbConnectionOpenAsync();
             await dbConn.ReloadTypesAsync();

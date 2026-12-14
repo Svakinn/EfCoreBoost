@@ -9,7 +9,6 @@ namespace BoostX.Model;
 /// Defines the data model and configures EF Core conventions.
 /// </summary>
 public partial class BoostCTX(DbContextOptions<BoostCTX> options) : DbContext(options)
-public partial class BoostCTX(DbContextOptions<BoostCTX> options) : DbContext(options)
 {
     /// <summary>
     /// The default database schema name used by this context.

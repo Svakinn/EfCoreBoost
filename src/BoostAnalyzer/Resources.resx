@@ -184,7 +184,7 @@ Fire-and-forget calls may cause data loss or hide database errors.</value>
     <comment>The format-able message the diagnostic displays.</comment>
   </data>
   <data name="UowSyncInAsyncMessageFormat" xml:space="preserve">
-    <value>Synchronous UOW method '{0}' in async method — use async counterpart ('{0}Async')</value>
+    <value>Synchronous unit-of-work method '{0}' in an async method. Await its asynchronous counterpart.</value>
     <comment>The format-able message the diagnostic displays.</comment>
   </data>
   <data name="BlockingEfQueryTaskWaitMessageFormat" xml:space="preserve">

@@ -30,7 +30,10 @@ namespace BoostAnalyzer.Fixers
                 { "ExecSqlCmdSynchronized", "ExecSqlCmdAsync" },
                 { "ExecuteInTransactionSynchronized", "ExecuteInTransactionAsync" },
                 { "RollbackTransactionSynchronized", "RollbackTransactionAsync" },
-                { "BeginTransactionSynchronized", "BeginTransactionAsync" }
+                { "BeginTransactionSynchronized", "BeginTransactionAsync" },
+                { "ExecuteNonQuerySynchronized", "ExecuteNonQueryAsync" },
+                { "ExecuteAdminDbSqlScriptSynchronized", "ExecuteAdminDbSqlScriptAsync" },
+                { "RunRoutineNonQuerySynchronized", "RunRoutineNonQueryAsync" }
             }.ToImmutableDictionary();
 
         public override ImmutableArray<string> FixableDiagnosticIds
@@ -54,6 +57,10 @@ namespace BoostAnalyzer.Fixers
             {
                 var span = diagnostic.Location.SourceSpan;
                 var node = root.FindNode(span);
+                var invocation = node.FirstAncestorOrSelf<InvocationExpressionSyntax>();
+                var methodName = (invocation?.Expression as MemberAccessExpressionSyntax)?.Name.Identifier.ValueText;
+                if (methodName == null || !AsyncCounterparts.ContainsKey(methodName))
+                    continue;
                 context.RegisterCodeFix(
                     CodeAction.Create(
                         CodeFixResources.CodeFixTitleSyncInAsync,

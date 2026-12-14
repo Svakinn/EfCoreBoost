@@ -14,7 +14,7 @@ The folders are created for each migration flavor under the /Migrations folder (
 param(
     [string]$ProjectDir,
     [string]$ConnName = "TestMy",
-    [string]$SqlOutFileName = "Migrations\DbDeploy_MySQL.mysql"
+    [string]$SqlOutFileName = "Migrations\DbDeploy_MySql.mysql"
 )
 
 # If no ProjectDir passed, infer from script location:
@@ -37,19 +37,19 @@ Write-Host "ConnName:     $ConnName"
 Write-Host ""
 
 # Import helpers relative to this script
-$helperPath = Join-Path $PSScriptRoot "helpers.ps1"
+$helperPath = Join-Path $PSScriptRoot "Helpers.ps1"
 . $helperPath
 
 # Make sure we have MySQL as current provider
 Set-MigrationProvider -ProjectDir $ProjectDir -Provider "MySQL"
 
 $migrations = @(
-    @{ Name = "InitDbTest"; Context = "DbTest"; OutDir = "Migrations/MySQL/MgDbTest"; OutFile = "Migrations/MySQL/InitDbTest.mysql" }
+    @{ Name = "InitDbTest"; Context = "DbTest"; OutDir = "Migrations/MySQL/MgDbTest"; OutFile = "Migrations/MySQL/InitDbTest.MySQL" }
 )
 
 $filesInOrder = @(
-    "Migrations/MySQL/InitDbTest.mysql",
-    "SQL/MySQL.mysql"
+    "Migrations/MySQL/InitDbTest.MySQL",
+    "SQL/MySql.mysql"
 )
 
 foreach ($m in $migrations) {

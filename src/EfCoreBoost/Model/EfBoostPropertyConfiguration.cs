@@ -67,7 +67,7 @@ internal static class EfBoostPropertyConfiguration
     }
 
     /// <summary>
-    /// Configures a property as a primary key with automatic value generation (Identity or GUID).
+    /// Configures a primary key with on-add generation and the provider's numeric identity strategy.
     /// </summary>
     internal static void ApplyDbAutoUid(IMutableEntityType entity, IMutableProperty property, bool isSqlServer, bool isNpgsql, bool isMySql)
     {
@@ -76,19 +76,26 @@ internal static class EfBoostPropertyConfiguration
         var isInt = clrType == typeof(int);
         var isLong = clrType == typeof(long);
         var isGuid = clrType == typeof(Guid);
-        if (!isInt && !isLong && !isGuid) throw new InvalidOperationException($"[DbUid] can only be applied to int/long/Guid properties. Property: {entity?.Name ?? "Unknown"}.{property.Name}, type: {clrType.Name}");
+        if (!isInt && !isLong && !isGuid)
+            throw new InvalidOperationException($"[DbAutoUid] requires an int, long, or Guid property. Property: {entity.Name}.{property.Name}, type: {clrType.Name}.");
         property.SetAnnotation(EfBoostAnnotationNames.DbAutoUid, true);
         var existingPk = entity.FindPrimaryKey();
         if (existingPk != null && !existingPk.Properties.Contains(property))
         {
             throw new InvalidOperationException(
                 $"Entity '{entity.ClrType.Name}' already has a primary key ({string.Join(",", existingPk.Properties.Select(p => p.Name))}). " +
-                $"Cannot also mark '{property.Name}' with [DbUid].");
+                $"Cannot also mark '{property.Name}' with [DbAutoUid].");
         }
         entity.SetPrimaryKey(property);
         property.IsNullable = false;
         property.ValueGenerated = ValueGenerated.OnAdd;
-        if (isSqlServer)
+        if (isGuid)
+        {
+            // Keep existing MySQL GUID-key mappings. [DbGuid] explicitly opts into a server default there.
+            if (isSqlServer || isNpgsql)
+                ApplyDbGuid(property, isSqlServer, isNpgsql, isMySql);
+        }
+        else if (isSqlServer)
             property.SetValueGenerationStrategy(SqlServerValueGenerationStrategy.IdentityColumn);
         else if (isNpgsql)
             property.SetValueGenerationStrategy(Npgsql.EntityFrameworkCore.PostgreSQL.Metadata.NpgsqlValueGenerationStrategy.IdentityByDefaultColumn);
@@ -187,6 +194,7 @@ internal static class EfBoostPropertyConfiguration
     internal static void ApplyNoCascadeDelete(IMutableForeignKey fk)
     {
         fk.DeleteBehavior = DeleteBehavior.Restrict;
+        fk.RemoveAnnotation(EfBoostAnnotationNames.CascadeDelete);
         fk.SetAnnotation(EfBoostAnnotationNames.NoCascadeDelete, true);
     }
 
@@ -196,6 +204,7 @@ internal static class EfBoostPropertyConfiguration
     internal static void ApplyCascadeDelete(IMutableForeignKey fk)
     {
         fk.DeleteBehavior = DeleteBehavior.Cascade;
+        fk.RemoveAnnotation(EfBoostAnnotationNames.NoCascadeDelete);
         fk.SetAnnotation(EfBoostAnnotationNames.CascadeDelete, true);
     }
 

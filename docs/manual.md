@@ -27,25 +27,24 @@ When integrating with an existing database, you typically face two scenarios:
 
 #### Attribute Checklist for Existing Models
 
-*   **Identifiers**: Use `[DbUid]` for primary keys or unique identifiers.
+*   **Identifiers**: Use `[DbAutoUid]` for a database-generated `int` or `long` primary key. Keep an assigned key or existing GUID key when it is part of the application's contract.
 *   **Precision vs. Decimal**: Use precision attributes to match your database column definitions, or saving to it can get messy.
 *   **String Lengths**: Ensure your `string` property lengths match your database columns.
-    *   If you decide to update your database, we recommend standardizing on "slot sizes": **50, 80, 256, & 512**.
-    *   Use `[StrCode]` (50), `[StrShort]` (80), `[StrMed]` (256), or `[StrLong]` (512) and attach `strsize` if needed.
+    *   Use `[StrCode]` (30), `[StrShort]` (50), `[StrMed]` (256), or `[StrLong]` (512). Use EF Core maximum-length configuration for other sizes.
 *   **PostgreSQL Case-Insensitivity**: EfCore.Boost expects PostgreSQL to use `citext` columns for case-insensitive searching.
     *   *Best Practice*: Move your PostgreSQL database to use `citext` if possible.
     *   *Alternative*: If you cannot change the column type, use Fluent API to override the database type (see example in the Attribute Section below).
 
 ### Add EfCore.Boost Attributes
-At a minimum, you should identify your primary keys or unique identifiers using the `DbUid` attribute if you want to leverage EfCore.Boost's repository features effectively.
+Repository key lookups use the EF model's primary key. Prefer `DbAutoUid` for a new generated numeric key.
 
 ```csharp
-using EfCore.Boost;
+using EfCore.Boost.Model.Attributes;
 
 public class Customer
 {
-    [DbUid] // Marks this as a unique identifier for repository operations
-    public Guid Id { get; set; }
+    [DbAutoUid]
+    public long Id { get; set; }
     
     [Name] // Provider-agnostic string length
     public string Name { get; set; } = string.Empty;
@@ -217,7 +216,7 @@ You can "borrow" the code from the `BoostX.Migrate` project in the `boostsimple`
 ---
 
 ## Summary of Changes
-- **Attributes**: Use `[DbUid]`, `[Name]`, etc.
+- **Attributes**: Use Boost attributes such as `[DbAutoUid]` and `[Name]` where they describe the intended mapping.
 - **Conventions**: Call `modelBuilder.ApplyEfBoostConventions(this, "schema")`.
 - **UOW**: Wrap your data access in a `DbUow` and use a `UowFactory`.
 - **Defaults**: Enjoy predictable cascading deletes and provider-agnostic mapping.

@@ -266,6 +266,8 @@ When enabled, EfCore.Boost:
 
 Where necessary, EfCore.Boost also ensures identity sequences remain valid so that subsequent inserts continue from correct identity positions.
 
+MySQL with InnoDB advances its counter for higher explicit IDs. Boost leaves that counter to the engine during bulk replay so it can rely on DML transactions without an implicit commit from reseeding DDL. Rolled-back inserts can still leave gaps in the sequence.
+
 ---
 
 ### When to Use Identity Preservation

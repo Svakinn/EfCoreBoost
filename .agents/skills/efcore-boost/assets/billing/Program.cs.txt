@@ -1,0 +1,53 @@
+using Billing;
+using EfCore.Boost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+var provider = args.Length == 0 ? "sqlserver" : args[0].ToLowerInvariant();
+var connectionString = provider switch
+{
+    "sqlserver" => "Server=localhost;Database=BillingModelProbe;Integrated Security=true",
+    "postgresql" => "Host=localhost;Database=BillingModelProbe",
+    "mysql" => "Server=localhost;Database=BillingModelProbe",
+    _ => throw new ArgumentException("Choose sqlserver, postgresql, or mysql.")
+};
+
+// These options are only for model inspection. This program never opens the connection.
+IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+{
+    ["DefaultAppConnName"] = "ModelProbe",
+    ["DBConnections:ModelProbe:Provider"] = provider,
+    ["DBConnections:ModelProbe:ConnectionString"] = connectionString,
+    ["DBConnections:ModelProbe:MySql:ServerVersion"] = "8.0.36"
+}).Build();
+
+using var services = new ServiceCollection().AddSingleton(configuration).AddBillingPersistence().BuildServiceProvider();
+_ = services.GetRequiredService<BillingWorkFactory>();
+using var context = SecureContextFactory.CreateDbContext<BillingContext>(configuration);
+
+var invoice = context.Model.FindEntityType(typeof(Invoice))!;
+var number = invoice.FindProperty(nameof(Invoice.Number))!;
+var total = invoice.FindProperty(nameof(Invoice.Total))!;
+var publicId = invoice.FindProperty(nameof(Invoice.PublicId))!;
+var id = invoice.FindPrimaryKey()!.Properties.Single();
+var line = context.Model.FindEntityType(typeof(InvoiceLine))!;
+var summary = context.Model.FindEntityType(typeof(InvoiceSummary))!;
+var sql = context.Database.GenerateCreateScript();
+
+var prefix = provider == "mysql" ? "billing_" : "";
+var expectedSchema = provider == "mysql" ? null : BillingContext.Schema;
+if (invoice.GetTableName() != prefix + "Invoice" || invoice.GetSchema() != expectedSchema ||
+    id.Name != nameof(Invoice.Id) || id.ValueGenerated != ValueGenerated.OnAdd ||
+    number.GetMaxLength() != 50 || total.GetPrecision() != 19 || total.GetScale() != 4 ||
+    !invoice.GetIndexes().Any(index => index.IsUnique && index.Properties.SequenceEqual([number])) ||
+    publicId.ValueGenerated != ValueGenerated.Never || publicId.GetDefaultValueSql() != null ||
+    !invoice.GetIndexes().Any(index => index.IsUnique && index.Properties.SequenceEqual([publicId])) ||
+    invoice.GetForeignKeys().Single().Properties.Single().Name != nameof(Invoice.CustomerId) ||
+    !line.FindPrimaryKey()!.Properties.Select(property => property.Name).SequenceEqual(["InvoiceId", "LineNo"]) ||
+    summary.GetTableName() != null || summary.GetViewName() != prefix + "InvoiceSummary" ||
+    !sql.Contains("CK_InvoiceLine_Quantity", StringComparison.Ordinal))
+    throw new InvalidOperationException($"Unexpected EF model for {provider}.");
+
+Console.WriteLine(sql);

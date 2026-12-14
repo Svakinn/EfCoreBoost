@@ -10,6 +10,7 @@ public class FluentSupportTests
     public class TestEntity
     {
         [DbAutoUid] public long Id { get; set; }
+        [DbGuid] public Guid PublicId { get; set; }
         [StrMed] public string Name { get; set; } = "";
         [Money] public decimal Balance { get; set; }
         [AutoIncrementConcurrency] public int Version { get; set; }
@@ -20,6 +21,7 @@ public class FluentSupportTests
     public class FluentTestEntity
     {
         public long Id { get; set; }
+        public Guid PublicId { get; set; }
         public string Name { get; set; } = "";
         public decimal Balance { get; set; }
         public int Version { get; set; }
@@ -42,7 +44,9 @@ public class FluentSupportTests
             base.OnModelCreating(modelBuilder);
             modelBuilder.Entity<FluentTestEntity>(b =>
             {
+                b.HasDbSchema("explicit_schema", "FluentTest");
                 b.Property(x => x.Id).HasDbAutoUid();
+                b.Property(x => x.PublicId).HasDbGuid();
                 b.Property(x => x.Name).HasStrMed();
                 b.Property(x => x.Balance).HasPurposeMoney();
                 b.Property(x => x.Version).HasAutoIncrementConcurrency();
@@ -55,9 +59,15 @@ public class FluentSupportTests
                 // Just for chainability check
                 b.Property(x => x.Name).HasPurposeName().HasStrMed();
             });
+            modelBuilder.Entity<FluentView>().HasViewKey(nameof(FluentView.Id)).ToView("FluentView", "reporting");
 
             modelBuilder.ApplyEfBoostConventions(this);
         }
+    }
+
+    public class FluentView
+    {
+        public long Id { get; set; }
     }
 
     [TestClass]
@@ -165,6 +175,7 @@ public class FluentSupportTests
         var softDeleteProp = entity.FindProperty(nameof(TestEntity.IsDeleted))!;
 
         var fluentEntity = model.FindEntityType(typeof(FluentTestEntity))!;
+        var view = model.FindEntityType(typeof(FluentView))!;
         var fIdProp = fluentEntity.FindProperty(nameof(FluentTestEntity.Id))!;
         var fNameProp = fluentEntity.FindProperty(nameof(FluentTestEntity.Name))!;
         var fBalanceProp = fluentEntity.FindProperty(nameof(FluentTestEntity.Balance))!;
@@ -173,6 +184,12 @@ public class FluentSupportTests
         var fSoftDeleteProp = fluentEntity.FindProperty(nameof(FluentTestEntity.IsDeleted))!;
 
         // Assertions
+        Assert.AreEqual("NEWSEQUENTIALID()", fluentEntity.FindProperty(nameof(FluentTestEntity.PublicId))!.GetDefaultValueSql());
+        Assert.AreEqual("explicit_schema", fluentEntity.GetSchema());
+        Assert.AreEqual("FluentTest", fluentEntity.GetTableName());
+        Assert.AreEqual("reporting", view.GetViewSchema());
+        Assert.AreEqual("FluentView", view.GetViewName());
+        Assert.IsNull(view.GetTableName());
         Assert.AreEqual(idProp.ValueGenerated, fIdProp.ValueGenerated);
         Assert.AreEqual(nameProp.GetMaxLength(), fNameProp.GetMaxLength());
         Assert.AreEqual(balanceProp.GetPrecision(), fBalanceProp.GetPrecision());

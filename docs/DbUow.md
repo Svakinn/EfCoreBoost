@@ -131,6 +131,8 @@ It:
 
 It would not be practical to include write-capable repositories in a read-only UOW, as that would defeat its purpose.
 
+`DbReadUow` is an application-level read abstraction. Its raw SQL, routine and ADO connection access can still perform writes. Use read-only database credentials or permissions when the deployment requires this boundary.
+
 If a service depends on `DbReadUow`, it is explicitly stating:
 
 > This operation does not modify data.
@@ -367,6 +369,8 @@ public IRepo<Customer> Customers => new EfRepo<Customer>(Ctx, DbType);
 ```
 
 Avoid storing a repository created from an earlier context in a long-lived field. Such a repository would still reference the disposed context after `SaveChangesAndNewAsync()` recreates it.
+
+Reset is rejected during an active UoW or EF context transaction. After a failed or cancelled save, Boost attempts one reset. If creating the replacement fails, the old context is kept for disposal. If both operations failed, an `AggregateException` contains both errors. A successful save can already have committed when replacement fails, so check the operation outcome before replaying the write.
 
 ---
 

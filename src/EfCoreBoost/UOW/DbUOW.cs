@@ -530,38 +530,54 @@ namespace EfCore.Boost.UOW
         // Not valid while a transaction is active on this UOW instance.
         public async Task SaveChangesAndNewAsync(CancellationToken ct = default)
         {
-            if (this.CurrentTx != null)
-                throw new InvalidOperationException("SaveChangesAndNewAsync() cannot be used while a transaction is active. Don´t use this method within transaction block !.");
+            EnsureNoResetTransaction();
             try
             {
                 this.NormalizeDateTimeValues();
                 this.TruncateStringValues();
                 await this.Ctx.SaveChangesAsync(ct);
-                this.RecreateContext();
             }
-            catch (Exception)
+            catch (Exception saveError)
             {
-                this.RecreateContext();
+                RecreateAfterSaveFailure(saveError);
                 throw;
             }
+            RecreateContext();
         }
 
         // See interface for documentation
         public void SaveChangesAndNewSynchronized()
         {
-            if (this.CurrentTx != null)
-                throw new InvalidOperationException("SaveChangesAndNewSynchronized() cannot be used while a transaction is active. Don´t use this method within transaction block !.");
+            EnsureNoResetTransaction();
             try
             {
                 this.NormalizeDateTimeValues();
                 this.TruncateStringValues();
                 this.Ctx.SaveChanges();
-                this.RecreateContext();
             }
-            catch (Exception)
+            catch (Exception saveError)
             {
-                this.RecreateContext();
+                RecreateAfterSaveFailure(saveError);
                 throw;
+            }
+            RecreateContext();
+        }
+
+        private void EnsureNoResetTransaction()
+        {
+            if (CurrentTx != null || Ctx.Database.CurrentTransaction != null)
+                throw new InvalidOperationException("The context cannot be replaced while a transaction is active.");
+        }
+
+        private void RecreateAfterSaveFailure(Exception saveError)
+        {
+            try
+            {
+                RecreateContext();
+            }
+            catch (Exception resetError)
+            {
+                throw new AggregateException("Saving changes and replacing the context both failed.", saveError, resetError);
             }
         }
         #endregion
@@ -721,9 +737,9 @@ namespace EfCore.Boost.UOW
 
         protected DbReadUow(Func<TCtx> ctxFactory)
         {
-            this._ctxFactory = ctxFactory;
-            Ctx = this._ctxFactory();
-            DbType = DetectDbType(Ctx);
+            ArgumentNullException.ThrowIfNull(ctxFactory);
+            _ctxFactory = ctxFactory;
+            (Ctx, DbType) = CreateContext();
         }
 
         protected DbReadUow(IUowFactory<TCtx> factory)
@@ -733,17 +749,16 @@ namespace EfCore.Boost.UOW
             this._ctxFactory = factory.Create;
             this._connectionFactory = factory as IConnectionAwareUowFactory<TCtx>;
 
-            if (this._connectionFactory != null)
+            _retainedConnection = _connectionFactory?.CreateConnection();
+            try
             {
-                this._retainedConnection = this._connectionFactory.CreateConnection();
-                Ctx = this._connectionFactory.Create(this._retainedConnection);
+                (Ctx, DbType) = CreateContext();
             }
-            else
+            catch
             {
-                Ctx = this._ctxFactory();
+                _retainedConnection?.Dispose();
+                throw;
             }
-
-            DbType = DetectDbType(Ctx);
         }
 
         /// See interface for documentation
@@ -779,15 +794,29 @@ namespace EfCore.Boost.UOW
 
         protected void RecreateContext()
         {
-            Ctx.Dispose();
-            if (this._connectionFactory != null)
+            ObjectDisposedException.ThrowIf(_disposed, this);
+            var (replacement, dbType) = CreateContext();
+            if (ReferenceEquals(replacement, Ctx))
+                throw new InvalidOperationException("The context factory must return a new context when resetting a unit of work.");
+
+            var previous = Ctx;
+            Ctx = replacement;
+            DbType = dbType;
+            previous.Dispose();
+        }
+
+        private (TCtx Context, DatabaseType Type) CreateContext()
+        {
+            var context = _retainedConnection is { } connection ? _connectionFactory!.Create(connection) : _ctxFactory();
+            try
             {
-                this._retainedConnection ??= this._connectionFactory.CreateConnection();
-                Ctx = this._connectionFactory.Create(this._retainedConnection);
+                return (context, DetectDbType(context));
             }
-            else
-                Ctx = this._ctxFactory();
-            DbType = DetectDbType(Ctx);
+            catch
+            {
+                context.Dispose();
+                throw;
+            }
         }
 
         /// <summary>
@@ -1655,14 +1684,20 @@ namespace EfCore.Boost.UOW
 
         protected virtual void Dispose(bool disposing)
         {
-            if (this._disposed) return;
-            if (disposing)
+            if (_disposed)
+                return;
+            _disposed = true;
+            if (!disposing)
+                return;
+            try
             {
                 Ctx.Dispose();
-                this._retainedConnection?.Dispose();
-                this._retainedConnection = null;
             }
-            this._disposed = true;
+            finally
+            {
+                _retainedConnection?.Dispose();
+                _retainedConnection = null;
+            }
         }
 
         public void Dispose()

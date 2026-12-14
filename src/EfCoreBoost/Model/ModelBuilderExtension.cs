@@ -1,5 +1,6 @@
 ﻿using EfCore.Boost.Model.Attributes;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata;
 using static EfCore.Boost.Model.Attributes.EfForeignKeyAttributes;
 
 namespace EfCore.Boost.Model
@@ -32,9 +33,7 @@ namespace EfCore.Boost.Model
             modelBuilder.ApplySchemaAndViewMapping(ctx, defaultSchema);
             // Column attributes, string-lengths, DbGuid, DbAutoUid etc
             modelBuilder.ApplyBoostColumnConventions(ctx);
-            //Week foreign key with no cascading deletes
-            //modelBuilder.ApplyNoCascadeDelete();
-            //Reverse the EF CasadedDelets convention -> no cascading deletes applied by db, unless specifically requested by attribute ([CascadeDelete])
+            // Restrict ordinary relationships by default while preserving explicit delete behavior.
             modelBuilder.DisableAllCascadeDeletes();
         }
 
@@ -54,7 +53,7 @@ namespace EfCore.Boost.Model
             foreach (var entityType in modelBuilder.Model.GetEntityTypes())
             {
                 var clr = entityType.ClrType;
-                if (Attribute.IsDefined(clr, typeof(ViewKeyAttribute), false))
+                if (Attribute.IsDefined(clr, typeof(ViewKeyAttribute), false) || (entityType.GetViewName() != null && entityType.GetTableName() == null))
                     continue; // skip views
                 foreach (var property in entityType.GetProperties())
                 {
@@ -65,9 +64,8 @@ namespace EfCore.Boost.Model
         }
 
         /// <summary>
-        /// By default, EF forces cascade delete on all none-nullable foreign keys (If parent is deleted, kill all the children)
-        /// This is quite dangerous behavior, and we would rather have error from db, preventing parent to be deleted.
-        /// Applying this method reverses this default, unless a special-custom attribute [CascadeDelete] is placed on the navigation object along with the foreign key.
+        /// Defaults ordinary relationships to restriction. Dependent-navigation attributes take precedence over explicit EF
+        /// configuration. Ownership relationships retain EF's configured behavior.
         /// </summary>
         /// <param name="modelBuilder"></param>
         internal static void DisableAllCascadeDeletes(this ModelBuilder modelBuilder)
@@ -78,12 +76,13 @@ namespace EfCore.Boost.Model
                     if (fk.IsOwnership)
                         continue;
                     var nav = fk.DependentToPrincipal?.PropertyInfo;
-                    var hasCascadeAttr = nav != null &&
-                        Attribute.IsDefined(nav, typeof(CascadeDeleteAttribute), inherit: true);
-                    if (!hasCascadeAttr)
-                        fk.DeleteBehavior = DeleteBehavior.Restrict; // default: no cascade
-                    else
+                    if (nav?.IsDefined(typeof(NoCascadeDeleteAttribute), inherit: true) == true)
+                        EfBoostPropertyConfiguration.ApplyNoCascadeDelete(fk);
+                    else if (nav?.IsDefined(typeof(CascadeDeleteAttribute), inherit: true) == true)
                         EfBoostPropertyConfiguration.ApplyCascadeDelete(fk);
+                    else if ((fk as IConventionForeignKey)?.GetDeleteBehaviorConfigurationSource() is not
+                        (ConfigurationSource.Explicit or ConfigurationSource.DataAnnotation))
+                        fk.DeleteBehavior = DeleteBehavior.Restrict;
                 }
         }
     }

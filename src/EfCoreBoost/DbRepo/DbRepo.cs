@@ -1645,6 +1645,7 @@ public partial class EfRepo<T>(DbContext dbContext, DatabaseType dbType) : EfRea
         }
     }
 
+    // InnoDB advances AUTO_INCREMENT for higher explicit IDs. A separate ALTER TABLE would commit the active transaction.
     protected void MyBulkInsertSynchronized(List<T> items, DbTransaction trans, HashSet<string> omitCols, bool includeIdentityValues = false)
     {
         if (items.Count == 0) return;
@@ -1692,9 +1693,6 @@ public partial class EfRepo<T>(DbContext dbContext, DatabaseType dbType) : EfRea
                 index = batchEnd;
             }
         }
-        var inclColName = includeIdentityValues ? GetAutoIncrementColumnName<T>() : null;
-        if (includeIdentityValues && !string.IsNullOrWhiteSpace(inclColName))
-            MySqlReseedAutoIncrementSynchronized(fullTableName, inclColName, trans);
     }
 
     protected async Task MyBulkInsertAsync(List<T> items, DbTransaction trans, HashSet<string> omitCols, bool includeIdentityValues = false, CancellationToken ct = default)
@@ -1743,11 +1741,7 @@ public partial class EfRepo<T>(DbContext dbContext, DatabaseType dbType) : EfRea
                 index = batchEnd;
             }
         }
-        var inclColName = includeIdentityValues ? GetAutoIncrementColumnName<T>() : null;
-        if (includeIdentityValues && !string.IsNullOrWhiteSpace(inclColName))
-            await MySqlReseedAutoIncrementAsync(fullTableName, inclColName, trans, ct);
     }
-
 
     protected async Task PgBulkInsertAsync(List<T> items, DbTransaction trans, HashSet<string> omitCols, bool includeIdentityValues = false, CancellationToken ct = default)
     {
@@ -1860,32 +1854,7 @@ public partial class EfRepo<T>(DbContext dbContext, DatabaseType dbType) : EfRea
     /// <param name="fullTableName"></param>
     /// <param name="idColumnName"></param>
     /// <param name="trans"></param>
-    /// <param name="ct"></param>
     /// <returns></returns>
-    private async Task MySqlReseedAutoIncrementAsync(string fullTableName, string idColumnName, DbTransaction trans, CancellationToken ct = default)
-    {
-        var conn = trans.Connection ?? throw new InvalidOperationException("Transaction has no connection.");
-        await using var cmd = conn.CreateCommand();
-        cmd.Transaction = trans;
-        cmd.CommandText = $"SELECT IFNULL(MAX(`{idColumnName}`), 0) + 1 FROM {fullTableName};";
-        var scalar = await cmd.ExecuteScalarAsync(ct);
-        var nextVal = Convert.ToInt64(scalar ?? 1);
-        cmd.CommandText = $"ALTER TABLE {fullTableName} AUTO_INCREMENT = {nextVal};";
-        await cmd.ExecuteNonQueryAsync(ct);
-    }
-
-    private void MySqlReseedAutoIncrementSynchronized(string fullTableName, string idColumnName, DbTransaction trans)
-    {
-        var conn = trans.Connection ?? throw new InvalidOperationException("Transaction has no connection.");
-        using var cmd = conn.CreateCommand();
-        cmd.Transaction = trans;
-        cmd.CommandText = $"SELECT IFNULL(MAX(`{idColumnName}`), 0) + 1 FROM {fullTableName};";
-        var scalar = cmd.ExecuteScalar();
-        var nextVal = Convert.ToInt64(scalar ?? 1);
-        cmd.CommandText = $"ALTER TABLE {fullTableName} AUTO_INCREMENT = {nextVal};";
-        cmd.ExecuteNonQuery();
-    }
-
     private void PgReseedAutoIncrementSynchronized(string fullTableName, string idColumnName, DbTransaction trans)
     {
         var conn = trans.Connection ?? throw new InvalidOperationException("Transaction has no connection.");

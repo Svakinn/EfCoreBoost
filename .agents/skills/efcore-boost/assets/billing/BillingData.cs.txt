@@ -1,0 +1,34 @@
+using EfCore.Boost.DbRepo;
+using EfCore.Boost.UOW;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Billing;
+
+public sealed class BillingReads(IConfiguration configuration, string connectionName)
+    : ReadUowFactory<BillingContext>(configuration, connectionName)
+{
+    public EfReadRepo<Invoice> Invoices => new(Ctx, DbType);
+    public EfReadRepo<InvoiceSummary> InvoiceSummaries => new(Ctx, DbType);
+}
+
+public sealed class BillingWrites(IConfiguration configuration, string connectionName)
+    : UowFactory<BillingContext>(configuration, connectionName)
+{
+    public EfRepo<Customer> Customers => new(Ctx, DbType);
+    public EfRepo<Invoice> Invoices => new(Ctx, DbType);
+    public EfRepo<InvoiceLine> InvoiceLines => new(Ctx, DbType);
+    public EfRepo<Product> Products => new(Ctx, DbType);
+}
+
+public sealed class BillingWorkFactory(IConfiguration configuration)
+{
+    public BillingReads Read(string connectionName = "") => new(configuration, connectionName);
+    public BillingWrites Write(string connectionName = "") => new(configuration, connectionName);
+}
+
+public static class BillingRegistration
+{
+    public static IServiceCollection AddBillingPersistence(this IServiceCollection services)
+        => services.AddSingleton<BillingWorkFactory>();
+}

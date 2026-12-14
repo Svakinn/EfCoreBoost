@@ -2,13 +2,12 @@
 using System.Reflection;
 using EfCore.Boost.Model.Attributes;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Metadata;
 namespace EfCore.Boost.Model
 {
     public static class SchemaExtensions
     {
         /// <summary>
-        /// Applies schema + table/view naming based on [DbSchema] and [IsView].
+        /// Applies provider-aware table and view names from Boost attributes and Fluent configuration.
         /// MySQL: uses "schema_name" for both tables and views (no real schema).
         /// SQL Server / PostgreSQL: uses schema + table/view names.
         /// </summary>
@@ -32,45 +31,30 @@ namespace EfCore.Boost.Model
                 var clr = entity.ClrType;
                 if (clr == null) continue;
 
-                var isViewKeyAttr = clr.GetCustomAttribute<ViewKeyAttribute>();
+                var isAttributedView = clr.IsDefined(typeof(ViewKeyAttribute), inherit: false);
                 var schemaAttr = clr.GetCustomAttribute<DbSchemaAttribute>();
-                var isView = isViewKeyAttr != null;
-                var schema = schemaAttr?.Schema ?? defaultSchema;
-                var baseName = schemaAttr?.Table ?? clr.Name;
-                if (isMySql)
+                var fluentSchema = entity.FindAnnotation(EfBoostAnnotationNames.DbSchema)?.Value as string;
+                var fluentTable = entity.FindAnnotation(EfBoostAnnotationNames.DbTableName)?.Value as string;
+                var viewName = entity.GetViewName();
+                if (isAttributedView || viewName != null)
                 {
-                    // MySQL: no schema; use prefix when schema is present
-                    var finalName = !string.IsNullOrEmpty(schema) ? $"{schema}_{baseName}" : baseName;
-                    if (isView)
+                    var schema = schemaAttr?.Schema ?? entity.GetViewSchema() ?? fluentSchema ?? defaultSchema;
+                    var name = schemaAttr?.Table ?? viewName ?? fluentTable ?? clr.Name;
+                    entity.SetViewName(isMySql && !string.IsNullOrEmpty(schema) ? $"{schema}_{name}" : name);
+                    entity.SetViewSchema(isMySql ? null : schema);
+                    if (isAttributedView)
                     {
-                        entity.SetViewName(finalName);
-                        entity.SetViewSchema(null);
                         entity.SetTableName(null);
                         entity.SetSchema(null);
                     }
-                    else
-                    {
-                        entity.SetTableName(finalName);
-                        entity.SetSchema(null);
-                    }
+                    if (entity.GetTableName() == null || (schemaAttr == null && fluentTable == null))
+                        continue;
                 }
-                else
-                {
-                    // SqlServer / PostgreSQL (and similar)
-                    if (isView)
-                    {
-                        entity.SetViewName(baseName);
-                        entity.SetViewSchema(schema);
-                        entity.SetTableName(null);
-                        entity.SetSchema(null);
-                    }
-                    else
-                    {
-                        entity.SetTableName(baseName);
-                        entity.SetSchema(schema);
-                    }
 
-                }
+                var tableSchema = schemaAttr?.Schema ?? fluentSchema ?? defaultSchema;
+                var tableName = schemaAttr?.Table ?? fluentTable ?? clr.Name;
+                entity.SetTableName(isMySql && !string.IsNullOrEmpty(tableSchema) ? $"{tableSchema}_{tableName}" : tableName);
+                entity.SetSchema(isMySql ? null : tableSchema);
             }
         }
     }

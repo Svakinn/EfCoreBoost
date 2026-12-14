@@ -24,6 +24,7 @@ if (-not $ProjectDir) {
 }
 
 $ErrorActionPreference = "Stop"
+$ProjectDir = (Resolve-Path -LiteralPath $ProjectDir).Path
 
 Write-Host "=== EF MsSQL: Creating initial migrations for Microsoft SQL-Server ==="
 
@@ -37,7 +38,7 @@ Write-Host "ConnName:     $ConnName"
 Write-Host ""
 
 # Import helpers relative to this script
-$helperPath = Join-Path $PSScriptRoot "helpers.ps1"
+$helperPath = Join-Path $PSScriptRoot "Helpers.ps1"
 . $helperPath
 
 # Make sure we have MsSQL as current provider
@@ -49,37 +50,43 @@ $migrations = @(
 
 $filesInOrder = @(
     "Migrations/MsSQL/InitBoostCTX.sql",
-    "SQL/MsSQL.sql"
+    "SQL/MsSql.sql"
 )
 
-foreach ($m in $migrations) {
-    Write-Host "-> Creating migration $($m.Name) ($($m.Context))"
+Push-Location -LiteralPath $ProjectDir
+try {
+    foreach ($m in $migrations) {
+        Write-Host "-> Creating migration $($m.Name) ($($m.Context))"
 
-    dotnet ef migrations add $m.Name `
-        --context $m.Context `
-        --project $Project `
-        --output-dir $m.OutDir `
-        -- `
-        --connName $ConnName
+        dotnet ef migrations add $m.Name `
+            --context $m.Context `
+            --project $Project `
+            --output-dir $m.OutDir `
+            -- `
+            --connName $ConnName
 
-    if ($LASTEXITCODE -ne 0) {
-        throw "dotnet ef migrations add failed for migration $($m.Name) ($($m.Context)) with exit code $LASTEXITCODE"
+        if ($LASTEXITCODE -ne 0) {
+            throw "dotnet ef migrations add failed for migration $($m.Name) ($($m.Context)) with exit code $LASTEXITCODE"
+        }
+
+        $outFile = Join-Path $ProjectDir $m.OutFile
+
+        Write-Host "-> Creating migration SQL $($m.Name) ($($m.Context))"
+
+        dotnet ef migrations script 0 $m.Name `
+            --context $m.Context `
+            --project $Project `
+            --output $outFile `
+            -- `
+            --connName $ConnName
+
+        if ($LASTEXITCODE -ne 0) {
+            throw "dotnet ef migrations script failed for migration $($m.Name) ($($m.Context)) with exit code $LASTEXITCODE"
+        }
     }
-
-    $outFile = Join-Path $ProjectDir $m.OutFile
-
-    Write-Host "-> Creating migration SQL $($m.Name) ($($m.Context))"
-
-    dotnet ef migrations script 0 $m.Name `
-        --context $m.Context `
-        --project $Project `
-        --output $outFile `
-        -- `
-        --connName $ConnName
-
-    if ($LASTEXITCODE -ne 0) {
-        throw "dotnet ef migrations script failed for migration $($m.Name) ($($m.Context)) with exit code $LASTEXITCODE"
-    }
+}
+finally {
+    Pop-Location
 }
 
 $existingFiles = @()

@@ -62,9 +62,10 @@ namespace EfCore.Boost.Model
                 if (p.ClrType != typeof(long) && p.ClrType != typeof(int))
                     continue;
                 var pi = p.PropertyInfo;
-                if (pi == null)
-                    continue; // Ignore shadow properties
-                if (Attribute.IsDefined(pi, typeof(AutoIncrementAttribute), inherit: true) || Attribute.IsDefined(pi, typeof(AutoIncrementConcurrencyAttribute), inherit: true))
+                if (p.FindAnnotation(EfBoostAnnotationNames.AutoIncrement)?.Value is true ||
+                    p.FindAnnotation(EfBoostAnnotationNames.AutoIncrementConcurrency)?.Value is true ||
+                    (pi != null && (Attribute.IsDefined(pi, typeof(AutoIncrementAttribute), inherit: true) ||
+                                    Attribute.IsDefined(pi, typeof(AutoIncrementConcurrencyAttribute), inherit: true))))
                 {
                     match = p;
                     break;

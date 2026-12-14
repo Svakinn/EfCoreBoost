@@ -223,6 +223,8 @@ There are multiple ways to connect to Azure SQL:
   - `AzureClientSecret`
 - Managed Identity (MSI) – set both `UseAzure: true` and `UseManagedIdentity: true`. Only `AzureClientId` is required (if using user-assigned identity).
 
+Boost acquires Azure SQL tokens on demand through SqlClient's access-token callback. Connections configured for the same identity share the callback while it is cached. When the factory creates a standalone SQL Server context from a connection string, the context disposes that connection. When the caller supplies the connection, the caller owns it unless a UoW factory has explicitly transferred ownership to the UoW.
+
 ⚠️ Note: Managed Identity only works when running in an Azure-hosted environment (e.g., App Service, Function App, VM, etc.)  
 
 ---

@@ -43,6 +43,13 @@ namespace BoostAnalyzer.Rules
             "QueryWithODataSynchronized"
         };
 
+        static readonly string[] CurrentRepoMethods =
+        {
+            "RowByKeyUnTrackedSynchronized", "RowByKeyTrackedSynchronized", "RowByIdUnTrackedSynchronized", "RowByIdTrackedSynchronized",
+            "RowUntTackedSynchronized", "RowTrackedSynchronized", "QueryUnTrackedSynchronized", "AnySynchronized", "GetStringScalarSynchronized",
+            "FilterODataSynchronized", "MaterializeODataSynchronized", "MaterializeODataShapedSynchronized"
+        };
+
         static readonly LocalizableString Title =
             new LocalizableResourceString(nameof(Resources.RepoSyncInAsyncTitle), Resources.ResourceManager, typeof(Resources));
         static readonly LocalizableString MessageFormat =
@@ -66,7 +73,9 @@ namespace BoostAnalyzer.Rules
             if (!(context.ContainingSymbol is IMethodSymbol method) || !method.IsAsync) return;
             var invocation = (InvocationExpressionSyntax)context.Node;
             if (!(context.SemanticModel.GetSymbolInfo(invocation, context.CancellationToken).Symbol is IMethodSymbol symbol)) return;
-            if (Array.IndexOf(SyncMethods, symbol.Name) < 0) return;
+            if (Array.IndexOf(SyncMethods, symbol.Name) < 0 &&
+                (symbol.ContainingNamespace.ToDisplayString() != "EfCore.Boost.DbRepo" || Array.IndexOf(CurrentRepoMethods, symbol.Name) < 0))
+                return;
             var memberAccess = invocation.Expression as MemberAccessExpressionSyntax;
             var location = memberAccess?.Name?.GetLocation() ?? invocation.GetLocation();
             context.ReportDiagnostic(Diagnostic.Create(Rule, location, symbol.Name));

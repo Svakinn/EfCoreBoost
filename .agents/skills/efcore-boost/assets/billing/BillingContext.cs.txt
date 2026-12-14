@@ -1,0 +1,32 @@
+using EfCore.Boost.Model;
+using Microsoft.EntityFrameworkCore;
+
+namespace Billing;
+
+public sealed class BillingContext(DbContextOptions<BillingContext> options) : DbContext(options)
+{
+    public const string Schema = "billing";
+
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<Product> Products => Set<Product>();
+    public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
+    public DbSet<InvoiceSummary> InvoiceSummaries => Set<InvoiceSummary>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.ApplyEfBoostConventions(this, Schema);
+
+        // The provider controls how physical names are quoted in a check expression.
+        var provider = Database.ProviderName ?? string.Empty;
+        var check = provider switch
+        {
+            "Microsoft.EntityFrameworkCore.SqlServer" => "[Quantity] > 0",
+            "Npgsql.EntityFrameworkCore.PostgreSQL" => "\"Quantity\" > 0",
+            _ when provider.Contains("MySql", StringComparison.OrdinalIgnoreCase) => "`Quantity` > 0",
+            _ => throw new NotSupportedException($"Unsupported provider for this example: {provider}")
+        };
+        modelBuilder.Entity<InvoiceLine>().ToTable(table => table.HasCheckConstraint("CK_InvoiceLine_Quantity", check));
+    }
+}
