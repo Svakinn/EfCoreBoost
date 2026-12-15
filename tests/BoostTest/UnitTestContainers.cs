@@ -1,8 +1,8 @@
 //
 // This test suite validates our Unit of Work (UOW) implementation against three database engines: SQL Server, PostgreSQL, and MySQL.
 //
-// Each test uses Testcontainers to spin up an isolated Docker instance of the target DB, applies EF Core migrations, executes
-// an external SQL script to create a view, and runs a basic smoke test of UOW CRUD operations against that view.
+// Provider tests use Testcontainers and apply EF Core migrations and view SQL before running the UOW smoke test.
+// The separate Windows LocalDB tests are an opt-in fallback when Testcontainers cannot reach Docker.
 //
 // We also verify that database-generated GuId-values (RowIds) are returned and populated correctly when reading from the view, including
 // ensuring that RowId values are valid GUIDs.
@@ -11,10 +11,13 @@
 // AppSettings.json, so no on-disk config is modified during tests. This ensures a fully reproducible, read-only test configuration.
 //
 using System.Data;
+using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using EfCore.Boost.DbRepo;
 using EfCore.Boost.CFG;
+using EfCore.Boost.UOW;
+using DotNet.Testcontainers.Configurations;
 using Testcontainers.MsSql;
 using Testcontainers.MySql;
 using Testcontainers.PostgreSql;
@@ -70,31 +73,26 @@ namespace BoostTest
         }
 
         [TestMethod]
-        public async Task Uow_MsSql_Test()
-        {
-            //we use uow2 for concurrency test against uow
-            var (container, uow, uow2, uowV) = await PrepareMsSqlContainer();
-            await using (container)
-            using (uowV)
-            using (uow2)
-            using (uow)
-            {
-                await BasicSmokeAsync(uow, uow2, uowV);
-            }
-        }
+        public Task Uow_MsSql_Test() => RunMsSqlContainerSmokeAsync(BasicSmokeAsync);
 
         [TestMethod]
-        public async Task Uow_MsSql_Test_Synchronized()
-        {
-            var (container, uow, uow2, uowV) = await PrepareMsSqlContainer();
-            await using (container)
-            using (uowV)
-            using (uow2)
-            using (uow)
-            {
-                await BasicSmokeSynchronous(uow, uow2, uowV);
-            }
-        }
+        public Task Uow_MsSql_Test_Synchronized() => RunMsSqlContainerSmokeAsync(BasicSmokeSynchronous);
+
+        public static bool CanRunLocalDb => OperatingSystem.IsWindows()
+            && Environment.GetEnvironmentVariable("EFCORE_BOOST_USE_LOCALDB") == "1"
+            && TestcontainersSettings.OS.DockerEndpointAuthConfig == null;
+
+        [TestMethod]
+        [TestCategory("LocalDB")]
+        [MemberCondition(typeof(BoostTestContainers), nameof(CanRunLocalDb),
+            IgnoreMessage = "LocalDB requires an explicit opt-in on Windows and is skipped when Testcontainers can reach Docker.")]
+        public Task Uow_LocalDb_Test() => RunLocalDbSmokeAsync(BasicSmokeAsync);
+
+        [TestMethod]
+        [TestCategory("LocalDB")]
+        [MemberCondition(typeof(BoostTestContainers), nameof(CanRunLocalDb),
+            IgnoreMessage = "LocalDB requires an explicit opt-in on Windows and is skipped when Testcontainers can reach Docker.")]
+        public Task Uow_LocalDb_Test_Synchronized() => RunLocalDbSmokeAsync(BasicSmokeSynchronous);
 
         [TestMethod]
         public async Task Uow_Postgres_Test()
@@ -159,33 +157,54 @@ namespace BoostTest
             }
         }
 
-        /// <summary>
-        ///  Spin up temporary SQL Server in Docker
-        ///  Note: we are sort fo cheeting on the usual connection string from appsettings.json
-        ///  This is done by overriding the connection string in an overrides dictionary
-        /// </summary>
-        /// <returns></returns>
-        static async Task<(MsSqlContainer Container, UOWTestDb Uow, UOWTestDb Uow2, UOWTestView UowV)> PrepareMsSqlContainer()
+        static async Task RunMsSqlContainerSmokeAsync(Func<UOWTestDb, UOWTestDb, UOWTestView, Task> smoke)
         {
-            const string dbName = "TestDb";
-            const string connName = "TestMs";
+            await using var container = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").WithPassword("MyPassword123!").Build();
+            await container.StartAsync();
+            var connection = new SqlConnectionStringBuilder(container.GetConnectionString()) { InitialCatalog = "TestDb" };
+            await RunMsSqlSmokeAsync(connection, smoke);
+        }
 
-            var msBuilder = new MsSqlBuilder("mcr.microsoft.com/mssql/server:2022-latest").WithPassword("MyPassword123!").Build();
-            await msBuilder.StartAsync();
-            var newConnString = new Microsoft.Data.SqlClient.SqlConnectionStringBuilder(msBuilder.GetConnectionString()) { InitialCatalog = dbName };
-            var overrides = new Dictionary<string, string?>
+        static Task RunLocalDbSmokeAsync(Func<UOWTestDb, UOWTestDb, UOWTestView, Task> smoke)
+        {
+            var connection = new SqlConnectionStringBuilder
+            {
+                DataSource = @"(localdb)\MSSQLLocalDB",
+                InitialCatalog = $"EfCoreBoostTest_{Guid.NewGuid():N}",
+                IntegratedSecurity = true,
+                TrustServerCertificate = true,
+                Pooling = false // Close all test sessions before dropping the LocalDB database.
+            };
+            return RunMsSqlSmokeAsync(connection, smoke, dropDatabase: true);
+        }
+
+        static async Task RunMsSqlSmokeAsync(SqlConnectionStringBuilder connection,
+            Func<UOWTestDb, UOWTestDb, UOWTestView, Task> smoke, bool dropDatabase = false)
+        {
+            const string connName = "TestMs";
+            var dbName = connection.InitialCatalog;
+            var cfg = BuildConfig(new Dictionary<string, string?>
             {
                 ["DefaultAppConnName"] = connName,
-                [$"DBConnections:{connName}:ConnectionString"] = newConnString.ToString(),
+                [$"DBConnections:{connName}:ConnectionString"] = connection.ConnectionString,
                 [$"DBConnections:{connName}:Provider"] = "SqlServer"
-            };
-            var cfg = BuildConfig(overrides);
-            var uow = CreateUow(cfg, connName);
-            await uow.ExecuteAdminDbSqlScriptAsync(await ReadSql("SQL/MsSqlCreateDb.sql"));
-            var uow2 = CreateUow(cfg, connName);
-            await uow.ExecSqlScriptAsync(await ReadSql("Migrations/DbDeploy_MsSql.sql")); //Script contains own transactions, therefore, cannot run in transaction here
-            var uowV = CreateUowView(cfg, connName);
-            return (msBuilder, uow, uow2, uowV);
+            });
+            var createSql = await ReadSql("SQL/MsSqlCreateDb.sql");
+            using var admin = CreateUow(cfg, connName);
+            await admin.ExecuteAdminDbSqlScriptAsync(createSql, [new DbParmInfo("@DatabaseName", dbName)]);
+            try
+            {
+                using var uow = CreateUow(cfg, connName);
+                using var uow2 = CreateUow(cfg, connName);
+                using var uowV = CreateUowView(cfg, connName);
+                await uow.ExecSqlScriptAsync(await ReadSql("Migrations/DbDeploy_MsSql.sql"));
+                await smoke(uow, uow2, uowV);
+            }
+            finally
+            {
+                if (dropDatabase)
+                    await admin.ExecuteAdminDbSqlScriptAsync($"DROP DATABASE IF EXISTS [{dbName}];");
+            }
         }
 
         /// <summary>

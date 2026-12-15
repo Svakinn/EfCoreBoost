@@ -9,6 +9,8 @@ The smoke test (`BasicSmokeAsync`) is executed for **every supported database pr
 
 Exactly the same test method is run for each provider.
 
+On Windows, the [LocalDB option](./Readme.md#sql-server-smoke-tests-with-localdb-on-windows) runs the SQL Server smoke tests against the local engine.
+
 The goal of this test is not to validate isolated micro-features.  
 It validates that the **entire EfCore.Boost stack works end-to-end** on a real database:
 

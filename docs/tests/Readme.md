@@ -41,15 +41,15 @@ The smoke tests are intentionally written as a compact, end-to-end walkthrough o
 
 In other words: if you want to understand how Boost is meant to be used, the smoke tests are the shortest path.
 
-## SQLite smoke tests without Docker
+## SQL Server smoke tests with LocalDB on Windows
 
-Run from the repository root:
+Testcontainers runs by default and MSTest skips the two LocalDB tests. The LocalDB tests run only with an explicit opt-in on Windows when Testcontainers cannot reach Docker. With SQL Server Express LocalDB installed, run the fallback from the repository root. [SQL Server Express LocalDB setup](https://learn.microsoft.com/sql/database-engine/configure-windows/sql-server-express-localdb)
 
 ```powershell
-dotnet test tests/BoostTest/BoostTest.csproj --filter 'TestCategory=SQLite'
+dotnet test tests/BoostTest/BoostTest.csproj --filter 'TestCategory=LocalDB' --environment EFCORE_BOOST_USE_LOCALDB=1
 ```
 
-These tests use an isolated in-memory SQLite database to check generated keys, repository reads and writes, context recreation, and transaction rollback. Run the Testcontainers suite for SQL Server, PostgreSQL, and MySQL migrations, routines, and provider-specific behavior.
+Each test creates its own `EfCoreBoostTest_<guid>` database, applies the SQL Server migration script, and runs the same smoke assertions as the container test. The fixture closes the test connections and drops the database during cleanup, including after a migration or test failure. Both tests can run in parallel. Use the container suite for the full SQL Server, PostgreSQL, and MySQL matrix.
 
 ## Usage of Testcontainers
 

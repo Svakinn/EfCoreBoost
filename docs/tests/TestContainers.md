@@ -14,13 +14,13 @@ That gives us integration tests that are repeatable and provider-authentic, with
 
 All container orchestration lives in `BoostTestContainers` (often referred to as `UnitTestContainers.cs` in discussion).
 
-There is one ´prepare´ method per database flavor:
+Each database engine has its own fixture.
 
 - `PreparePgSqlContainer()`
-- `PrepareMsSqlContainer()`
+- `RunMsSqlContainerSmokeAsync()`
 - `PrepareMySqlContainer()`
 
-Each method returns:
+The PostgreSQL and MySQL methods return:
 - the running container instance
 - a ready-to-use `UOWTestDb`
 
@@ -50,9 +50,11 @@ Every provider follows the same overall ritual:
 3. Build an `IConfiguration` by overlaying in-memory connection overrides on top of `AppSettings.json`
 4. Create a UOW for ´create/admin´, run the create-db script
 5. Create a UOW for ´normal/app´, run the provider migration script
-6. Return `(container, uow)`
+6. Run the smoke test with the prepared UoWs and dispose of the container
 
 The details differ slightly per engine, but the structure is the same.
+
+The SQL Server fixture owns its container through the end of the smoke test. The Windows fallback has its own test entries, skipped by default. [LocalDB fallback](./Readme.md#sql-server-smoke-tests-with-localdb-on-windows)
 
 ## Example: MySQL container setup
 
@@ -94,11 +96,3 @@ Notes:
 - Connection settings are overridden in-memory; no files are modified on disk.
 - Provider-specific migration scripts are used because DDL rules differ between engines.
 - PostgreSQL requires a type-mapping refresh step in the full implementation.
-
-## SQL Server, Postgres and MySQL
-
-Test for all providers follow the same pattern:
-- start container
-- create database via admin connection
-- apply migrations
-- return a ready UOW

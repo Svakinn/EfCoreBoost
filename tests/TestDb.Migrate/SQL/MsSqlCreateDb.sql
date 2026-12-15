@@ -1,4 +1,4 @@
-﻿DECLARE @DbName sysname = N'TestDb';
+﻿DECLARE @DbName sysname = @DatabaseName;
 DECLARE @PreferredCollation sysname = N'Latin1_General_100_CI_AS_SC_UTF8'; -- Prefer UTF-8 collation (SQL Server 2019+) excelent for cross language collation
 DECLARE @FallBackCollation sysname =  N'Icelandic_100_CI_AS'; --Not excelent chouse for all Europe - replace this with jour own culture ?
 DECLARE @EmergencyFallBackCollation sysname =  N'Latin1_General_100_CI_AS'; --Just in case - very poor colation score for icelandic i.e. Æ and Þ are messy
@@ -20,7 +20,7 @@ IF DB_ID(@DbName) IS NULL
 BEGIN
     PRINT 'Creating database ' + @DbName + ' with collation ' + @Collation + '...';
     DECLARE @Sql nvarchar(max) = N'
-        CREATE DATABASE [' + @DbName + N']
+        CREATE DATABASE ' + QUOTENAME(@DbName) + N'
         COLLATE ' + @Collation + N';
         -- Optional: file layout
         -- ON PRIMARY (
