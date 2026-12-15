@@ -5,6 +5,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Billing;
 
+[Index(nameof(Code), IsUnique = true)]
+public sealed class CustomerGroup
+{
+    [DbAutoUid]
+    public long Id { get; set; }
+    [StrCode]
+    public required string Code { get; set; }
+    [Name]
+    public required string DisplayName { get; set; }
+}
+
 [Index(nameof(PublicId), IsUnique = true)]
 public sealed class Customer
 {
@@ -16,6 +27,10 @@ public sealed class Customer
 
     [Name]
     public required string DisplayName { get; set; }
+
+    public long? CustomerGroupId { get; set; }
+    [ForeignKey(nameof(CustomerGroupId))]
+    public CustomerGroup? CustomerGroup { get; set; }
 
     public ICollection<Invoice> Invoices { get; set; } = [];
 }
@@ -45,6 +60,17 @@ public sealed class Invoice
     public ICollection<InvoiceLine> Lines { get; set; } = [];
 }
 
+[Index(nameof(Code), IsUnique = true)]
+public sealed class ProductGroup
+{
+    [DbAutoUid]
+    public long Id { get; set; }
+    [StrCode]
+    public required string Code { get; set; }
+    [Name]
+    public required string DisplayName { get; set; }
+}
+
 public sealed class Product
 {
     [Key, DatabaseGenerated(DatabaseGeneratedOption.None), StrCode]
@@ -52,6 +78,9 @@ public sealed class Product
 
     [Name]
     public required string DisplayName { get; set; }
+    public long? ProductGroupId { get; set; }
+    [ForeignKey(nameof(ProductGroupId))]
+    public ProductGroup? ProductGroup { get; set; }
 }
 
 [PrimaryKey(nameof(InvoiceId), nameof(LineNo))]
@@ -64,17 +93,55 @@ public sealed class InvoiceLine
 
     [Qty]
     public decimal Quantity { get; set; }
+    [StrCode]
+    public string? ProductCode { get; set; }
+    [Money]
+    public decimal OriginalAmount { get; set; }
+    [Money]
+    public decimal NetAmount { get; set; }
+    [Money]
+    public decimal VatAmount { get; set; }
+    [ForeignKey(nameof(ProductCode))]
+    public Product? Product { get; set; }
 
     [ForeignKey(nameof(InvoiceId))]
     public Invoice Invoice { get; set; } = null!;
 }
 
-[ViewKey(nameof(Id))]
-public sealed class InvoiceSummary
+[ViewKey(nameof(PublicId))]
+public sealed class InvoiceListItem
 {
-    public long Id { get; set; }
-    public long CustomerId { get; set; }
-
+    public Guid PublicId { get; set; }
+    public required string Number { get; set; }
+    public Guid PayerPublicId { get; set; }
+    public required string PayerName { get; set; }
+    public string? PayerGroupCode { get; set; }
+    public string? PayerGroupName { get; set; }
+    public long LineCount { get; set; }
+    [Money]
+    public decimal TotalOrig { get; set; }
     [Money]
     public decimal Total { get; set; }
+}
+
+[ViewKey(nameof(InvoicePublicId), nameof(LineNo))]
+public sealed class InvoiceLineListItem
+{
+    public Guid InvoicePublicId { get; set; }
+    public int LineNo { get; set; }
+    public required string Number { get; set; }
+    public Guid PayerPublicId { get; set; }
+    public required string PayerName { get; set; }
+    public string? PayerGroupCode { get; set; }
+    public string? PayerGroupName { get; set; }
+    public string? ProductCode { get; set; }
+    public string? ProductName { get; set; }
+    public string? ProductGroupCode { get; set; }
+    public string? ProductGroupName { get; set; }
+    [Qty]
+    public decimal Quantity { get; set; }
+    [Money]
+    public decimal NetAmount { get; set; }
+    [Money]
+    public decimal VatAmount { get; set; }
 }

@@ -4,6 +4,8 @@ Start by identifying the active provider or providers, target database, last dep
 
 ## Fresh database
 
+When designing a new model, start with the [portable mapping defaults](entity-mapping.md#design-portable-tables) and review a baseline for each intended provider. When provisioning a fresh database from an established model, use that provider's existing baseline.
+
 1. Use the project's provisioning workflow to create the database with the correct encoding/collation, roles and extensions. Boost template workflows use provider create SQL and `ExecuteAdminDbSqlScriptAsync` when the UoW is config-backed. Its admin context targets SQL Server `master`, PostgreSQL `postgres`, or the configured MySQL server without the application database name. Use only the authorized admin identity and target. Check Azure provisioning separately.
 2. Apply the provider's reviewed baseline migration script and any required views, procedures or functions. Use the app's deployment tool or Boost's `ExecSqlScriptAsync` for vetted scripts. The default is execution without an added outer transaction. Choose transaction handling based on the script's existing transactions and the engine's DDL semantics.
 3. Seed small static lookup rows through migrations if they belong to the schema release. Use a separate seed or import operation for operational datasets. Verify the resulting schema and routine/view definitions in a disposable environment.
@@ -12,6 +14,9 @@ Using EF `EnsureCreatedAsync` is appropriate for a disposable, migrations-free m
 
 ## Design time and incremental upgrades
 
+For a change to a deployed schema, start with the [portability review](review-checklist.md#review-existing-databases-for-portability). Use the deployed migration as the starting point for each active provider and account for existing data, keys and API identifiers.
+
+- For views, build DDL against the effective provider model and include it in the project's [view migration workflow](view-creation.md#put-the-view-in-the-migration-workflow).
 - Inspect the startup and migrations projects, their EF Design dependency, the `dotnet-ef` version and the application's history table. The Boost design assembly may ship inside `EfCore.Boost`. Where it does, a concrete `EfCore.Boost.Design.DesignDbContextFactoryBase<TContext>` overrides `CreateContext(IConfigurationRoot configuration, string connName)` and can return `SecureContextFactory.CreateDbContextForMigrations<TContext, TFactory>(configuration, connName)`. The helper uses the concrete factory's assembly for migrations. Use the working directory, settings filename and environment for the installed version. Pass `-- --connName <name>` when the concrete factory supports it.
 - Generate against the actual target provider and that provider's snapshot. For a new schema change, use the app's established `dotnet ef migrations add` flow. For deployment, generate SQL from the deployed migration to the intended target. Review both the C# migration and provider SQL. Preserve existing histories and avoid generating from the wrong provider snapshot.
 - If supported by the project, a named context and provider connection can use a reviewed script command such as the following. Use actual project paths and migrations from the consuming app.

@@ -373,6 +373,12 @@ Model construction becomes more direct as well. Intent is expressed on the model
 [Detaild documentation](./docs/readme.md) is found under the document folder (docs).
  
 ---
+
+## AI skills
+
+- Guidance for using EfCore.Boost in applications, including portable mappings, data access, and migrations. [EfCore.Boost skill](./.agents/skills/efcore-boost/SKILL.md)
+
+---
 ## 🏷 License
 MIT.
 

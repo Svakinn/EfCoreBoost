@@ -18,14 +18,34 @@ public sealed class InvoiceLineSummary
 
 Expose a keyed view as an EF `DbSet<T>` and through `EfReadRepo<T>`. For Fluent mapping, use `HasViewKey(nameof(...)).ToView(name, schema)` where the installed package preserves explicit view mapping, or apply a targeted EF mapping after the Boost pass and verify the table mapping is removed. Keyless EF views are suitable for query-only cases where no unique key exists. A keyless result cannot use repository key lookup.
 
-The [billing model](../assets/billing/Entities.cs.txt) maps `InvoiceSummary` with the invoice ID as the view key. Add the matching view after the table in the provider's deployment SQL. For SQL Server, one definition is:
+## Public query view
 
-```sql
-CREATE OR ALTER VIEW [billing].[InvoiceSummary] AS
-SELECT [Id], [CustomerId], [Total] FROM [billing].[Invoice];
+The billing example has two read models over the same tables. `BillingReports` exposes only the views to the reporting endpoint. `BillingWrites` keeps edits on the tables. [View models](../assets/billing/Entities.cs.txt) · [Read and write UoWs](../assets/billing/BillingData.cs.txt) · [Provider SQL and migrations](view-creation.md)
+
+| View | Row and key | Reporting fields |
+| --- | --- | --- |
+| `InvoiceListItem` | One row per invoice, keyed by `PublicId` | Payer ID and name, payer group code and name, line count, `TotalOrig` before discounts and VAT, and the stored invoice total |
+| `InvoiceLineListItem` | One row per line, keyed by `InvoicePublicId` and `LineNo` | Payer and payer group, product code and name, product group code and name, quantity, net amount after discounts and before VAT, and VAT amount |
+
+In this example `Invoice.CustomerId` identifies the payer. The invoice view aggregates line count and original amounts by invoice before joining. An invoice without lines returns zero for both values. The line view uses left joins for the optional product and product group, so a manual line or an ungrouped product remains visible. The payer's group is optional in both views. These views show current group memberships, which is useful for current reporting. Store the posted classification separately when historical reports must preserve it.
+
+## OData and Excel reporting
+
+Use the invoice feed for invoice counts and totals by payer or payer group. Use the line feed for product and product-group reporting, including net and VAT by payer. Summing the line amounts from the line feed keeps every amount at its own grain. Invoice totals belong in the invoice feed, where each invoice appears once.
+
+The flat fields let OData clients filter, sort and select reporting columns without expanding an entity graph. Build the EDM from `BillingReports`, establish the authorized base query and page the results. Use the repository's shaped OData path for `$select`. Excel can load the resulting rows and group or pivot by payer, payer group, product and product group. For example, an endpoint exposing the invoice line feed can accept the following query.
+
+```text
+/odata/InvoiceLines?$filter=PayerGroupCode eq 'TRADE'&$orderby=ProductGroupName,ProductCode,InvoicePublicId,LineNo&$select=PayerName,PayerGroupName,ProductCode,ProductName,ProductGroupName,NetAmount,VatAmount
 ```
 
-For PostgreSQL, use `CREATE OR REPLACE VIEW` with identifiers matching the generated model, such as `billing."InvoiceSummary"`. MySQL uses schema-prefixed names such as `billing_InvoiceSummary` and `billing_Invoice`. Verify column names, aliases, uniqueness and result types on the actual schema. SQL Server view statements can require a new batch. Use the project’s existing SQL splitter or deployment tooling. [Database deployment](database-lifecycle.md)
+For server-side grouping via OData `$apply`, explicitly implement and validate an aggregation endpoint and check provider translation. Boost's inspected repository query-plan helpers handle filtering, ordering, paging and shaping without applying `$apply`. Use client-side grouping over the paged export or a dedicated summary view where appropriate. On an endpoint that implements aggregation, the following groups net and VAT by payer group and product group. [OData query options](https://learn.microsoft.com/en-us/odata/webapi-8/fundamentals/query-options) · [Repositories and OData](data-access.md#optional-bulk-and-odata)
+
+```text
+?$apply=groupby((PayerGroupCode,ProductGroupCode),aggregate(NetAmount with sum as NetTotal,VatAmount with sum as VatTotal))
+```
+
+This is a good fit for CQRS. The write model preserves relationships and amounts, while each view defines the rows and fields its consumers need. An invoice export, a line export and a monthly rollup can each have a view when their shapes differ. Tune the underlying joins, filters and indexes against representative execution plans. A targeted EF projection can also generate efficient SQL, and an ordinary view still evaluates its query. [EF Core query performance](https://learn.microsoft.com/en-us/ef/core/performance/efficient-querying)
 
 ## Routines
 

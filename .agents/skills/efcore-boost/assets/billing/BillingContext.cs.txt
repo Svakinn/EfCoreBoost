@@ -11,7 +11,8 @@ public sealed class BillingContext(DbContextOptions<BillingContext> options) : D
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
-    public DbSet<InvoiceSummary> InvoiceSummaries => Set<InvoiceSummary>();
+    public DbSet<InvoiceListItem> InvoiceListItems => Set<InvoiceListItem>();
+    public DbSet<InvoiceLineListItem> InvoiceLineListItems => Set<InvoiceLineListItem>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

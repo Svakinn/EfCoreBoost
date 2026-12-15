@@ -1,10 +1,69 @@
 # Entity mapping
 
+## Design portable tables
+
+Confirm the intended providers and versions. Use a shared model that expresses keys, relationships, nullability, string length, numeric precision, defaults and delete behavior through Boost attributes or standard EF Core configuration. Compare the effective model and generated DDL for each target. The same rules can use different physical types, object names and migration SQL. [Provider differences](providers.md) · [Database lifecycle](database-lifecycle.md)
+
+For new writes, assign ordinary stored values in .NET. Set dates such as `LastChanged` or `CreatedAt` from the application's UTC clock. Use database generation for database-assigned IDs and shared allocation or coordination, such as a sequence or a database-backed semaphore. An existing database-owned timestamp contract can use `[DbDefaultCurrentUtc]` for its insert default where the installed release supports it. Preserve existing generation behavior during a mapping-only refactor. [Attribute contracts](attributes.md) · [Change timestamps](delta-replication.md)
+
+Keep native type names, raw default and computed SQL, provider-specific identity or sequence options, and native concurrency tokens out of shared configuration by default. Use a Boost string attribute or an explicit maximum length for a bounded string and `[Money]` when its precision fits the amount. When a feature needs provider-specific configuration or migration SQL, isolate it and document the behavior every supported target must preserve. [Provider differences](providers.md)
+
+## Fluent mapping for entities used as DTOs
+
+When the user specifically requests Clean Architecture with entity classes that double as DTOs, keep EF Core and Boost persistence references and attributes out of the shared model project. Put the mappings in the persistence context's `OnModelCreating`. If the project already uses `IEntityTypeConfiguration<T>` classes, apply them from `OnModelCreating` before calling `ApplyEfBoostConventions`.
+
+Use the Boost Fluent equivalent for the same intent, such as `HasDbAutoUid()` for a generated numeric key, `HasStrMed()` for a medium-length string, and `HasPurposeMoney()` for a monetary amount. Use standard EF Fluent configuration for features such as indexes, composite keys and relationships. Keep the API's serialization and input binding contract when moving persistence mappings, including which identifiers it exposes.
+
+In the shared model project, an invoice that clients address by `PublicId` can use this type:
+
+```csharp
+namespace Billing.Model;
+
+public sealed class Invoice
+{
+    public long Id { get; set; }
+    public Guid PublicId { get; set; } = Guid.NewGuid();
+    public required string Description { get; set; }
+    public decimal Total { get; set; }
+}
+```
+
+Apply the mapping in the persistence project:
+
+```csharp
+using Billing.Model;
+using EfCore.Boost.Model;
+using Microsoft.EntityFrameworkCore;
+
+namespace Billing.Persistence;
+
+public sealed class InvoiceContext(DbContextOptions<InvoiceContext> options) : DbContext(options)
+{
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.Entity<Invoice>(entity =>
+        {
+            entity.Property(x => x.Id).HasDbAutoUid();
+            entity.Property(x => x.Description).HasStrMed();
+            entity.Property(x => x.Total).HasPurposeMoney();
+            entity.Property(x => x.PublicId).ValueGeneratedNever();
+            entity.HasIndex(x => x.PublicId).IsUnique();
+        });
+        modelBuilder.ApplyEfBoostConventions(this, "billing");
+    }
+}
+```
+
+When converting an existing mapping, compare the effective model and migration SQL before and after for the installed Boost version. If a Boost Fluent method has a version-specific gap, use a verified Fluent override in the persistence project or report the limitation. Check interceptor behavior separately when the mapping depends on it. [Verified mapping differences](getting-started.md#verified-mapping-differences) · [Schema equivalence](review-checklist.md#verify-schema-equivalence)
+
 ## Tables and keys
 
 A normal EF Core `DbContext` must discover each mapped type through a `DbSet<T>`, relationship, or explicit registration. Call `modelBuilder.ApplyEfBoostConventions(this, defaultSchema)` after registering the entities and any Boost Fluent intent. Inspect the effective model after local overrides. [Context example](../assets/billing/BillingContext.cs.txt)
 
-- **Author convention.** Set the application schema once on the context. For most new tables, use `[DbAutoUid] public long Id { get; set; }` as the internal primary key. When a public identifier is required, usually keep the numeric key and add a separate `Guid` property initialized with `Guid.NewGuid()`. Add a unique index if the public ID identifies a single row. Apply authorization and tenant or ownership checks for public lookups.
+- **Default for new tables.** Set the logical schema once on the context. Apply `[DbAutoUid]` to a `long Id` for most internal primary keys, with matching `long` foreign keys. Use established composite or assigned keys where the domain or an import contract requires them.
+- **Change timestamp.** Give each new table an indexed UTC `DateTime LastChanged`. Use `[LastChangedUtc]` or `HasPurposeLastChangedUtc()` to express its purpose, and stamp it explicitly on every insert and update. Pair the timestamp with the table key in the index for deterministic delta pages. [Change timestamps and delta replication](delta-replication.md)
+- **Public API identifiers.** For an entity that API clients need to address independently, add a stable `Guid PublicId` initialized with `Guid.NewGuid()` and enforce uniqueness with a unique index. Keep the numeric primary key and foreign keys for relationships. The [billing example](../assets/billing/Entities.cs.txt) gives `Invoice` a public ID and identifies `InvoiceLine` within its invoice. Apply authorization and tenancy or ownership checks for public lookups.
 - If the primary key itself must be a GUID, use `public Guid Id { get; set; } = Guid.NewGuid();` with standard `[DatabaseGenerated(DatabaseGeneratedOption.None)]` so EF treats the value as app-assigned. EF discovers `Id` as the key. Use `[DbGuid]` only when a database default is required. For a database-generated GUID primary key, pair it with `[Key]` and verify the provider DDL. [Attribute contracts](attributes.md) · [Provider defaults](providers.md)
 - **EF conventions.** EF can discover `Id` or `<Type>Id` as the key and infer on-add generation for single-column numeric and GUID primary keys. Use `[DatabaseGenerated(DatabaseGeneratedOption.None)]` or `ValueGeneratedNever()` for assigned keys. `[DbAutoUid]` configures a single-column key.
 - Use standard `[Column("physical_name")]` for an explicit column name. Prefer Boost's `[DbSchema("schema", "physical_table")]` for explicit object names across providers. A mapping renaming an entity class or changing the default schema can change a database object's name.
@@ -13,6 +72,8 @@ A normal EF Core `DbContext` must discover each mapped type through a `DbSet<T>`
 ### Composite keys
 
 Use the class-level EF Core `[PrimaryKey]` attribute and list its members in key order. Use `HasKey` with the same member order on EF versions without the attribute or when Fluent configuration is needed. Omit property-level `[Key]` on composite key members. Decide whether each member is assigned or generated separately.
+
+Place `[PrimaryKey]` and `[DbSchema]` on separate lines above the class. Put column attributes above the property. Compatible column attributes, such as `[StrCode, Column(Order = 1)]`, can share a line.
 
 Where a new table also needs explicit column layout, use `[Column(Order = 0)]`, `[Column(Order = 1)]` and so on. The `[PrimaryKey]` argument list controls the order in the key constraint. `Column.Order` controls column placement in the table definition. [EF Core primary key attribute](https://learn.microsoft.com/en-us/dotnet/api/microsoft.entityframeworkcore.primarykeyattribute?view=efcore-10.0) · [EF Core column order](https://learn.microsoft.com/en-us/ef/core/modeling/relational/columns#column-order)
 
@@ -82,10 +143,27 @@ Ordinary relationships default to restriction under Boost. Place `[CascadeDelete
 
 ## Optional optimistic concurrency
 
-Add concurrency only when the user explicitly requests optimistic concurrency or the existing contract requires it. For new entities leave `[ConcurrencyCheck]`, `[Timestamp]`, `.IsConcurrencyToken()`, `.IsRowVersion()` and `[AutoIncrementConcurrency]` out by default. Preserve existing token behavior during a refactor and inspect `IsConcurrencyToken` in the effective EF model, even if generated DDL is unchanged.
+Add a revision column only when a concrete operation needs stale-write protection or the existing schema requires it. A long-lived edit form is a typical case. Preserve existing token behavior during a refactor and inspect `IsConcurrencyToken` in the effective model, even when the DDL is unchanged.
 
-- `[ConcurrencyCheck]` is a standard EF annotation. EF checks the original value of each marked property in tracked update and delete predicates. Apply it only to properties explicitly chosen for conflict detection.
-- `[AutoIncrement]` is a Boost marker for a separate `int` or `long` counter that the save interceptor advances on tracked updates. It leaves EF concurrency checking off unless you explicitly configure a token. Use `[DbAutoUid]` for database-generated numeric primary keys.
-- If the user requests a Boost version counter with optimistic concurrency, use one dedicated nonnullable `int` or `long` `[AutoIncrementConcurrency]` property per entity and register the Boost save interceptor. Initial zero is valid. Preserve the client's original version as EF's original value on detached updates. Handle `DbUpdateConcurrencyException` according to the app's contract. Set-based, bulk and raw SQL writes need their own version handling. A Fluent-only counter needs a release that lets the interceptor read its metadata. [Context and interceptors](context-and-di.md)
+- **Selected operations.** Prefer `[AutoIncrement]` on a single `long Revision` property. The Boost interceptor advances it on tracked updates and the application chooses where to check the revision. Send the value read when the editor opens back with the save request. Use an atomic conditional write and handle a stale or missing row through the application's normal conflict flow.
+- **Automatic EF checks.** Use `[AutoIncrementConcurrency]` on one nonnullable `int` or `long` when every tracked `SaveChanges` update and delete for the entity should check the original token. EF applies the check as part of the model and throws `DbUpdateConcurrencyException` on a mismatch. For detached edits, use the token the client originally read as EF's original value. Set-based, bulk and raw SQL writes need explicit version handling. Initial zero is valid in either Boost mode. [EF concurrency](https://learn.microsoft.com/en-us/ef/core/saving/concurrency)
+
+Both Boost modes use `AutoIncrementConcurrencyInterceptor` for tracked updates. Register it when supplying your own context options. For Fluent-only mappings, verify that the installed release reads the revision annotation. [Context and interceptors](context-and-di.md)
+
+For a manual check, start with an authorized query from the write UoW. In this example the predicate checks the expected revision and advances it in the same statement as the edit.
+
+```csharp
+var changedAt = DateTime.UtcNow;
+var affected = await authorizedEntries
+    .Where(entry => entry.Id == id && entry.Revision == expectedRevision)
+    .ExecuteUpdateAsync(update => update
+        .SetProperty(entry => entry.Title, title)
+        .SetProperty(entry => entry.LastChanged, changedAt)
+        .SetProperty(entry => entry.Revision, entry => entry.Revision + 1), ct);
+```
+
+A result of one row means the edit succeeded. Zero means the row was unavailable or its revision changed. A separate read-and-compare leaves a race before a later save. `ExecuteUpdateAsync` runs immediately and bypasses change tracking and save interceptors, so advance the revision explicitly. Check provider translation and reload any tracked copy before using it again. [EF set-based concurrency control](https://learn.microsoft.com/en-us/ef/core/saving/execute-insert-update-delete#concurrency-control-and-rows-affected)
+
+Every write that can invalidate an edit must advance the revision. The Boost interceptor increments from the tracked original value. Concurrent unchecked writes can therefore save the same next revision. When such writes are possible, increment the stored value atomically in the update or serialize those writers.
 
 The billing sample shows generated `long` keys, app-assigned public GUIDs, a composite key, Boost length and decimal intent, annotated relationships, and a keyed view. The sample's unique invoice number is an example business invariant. [Billing entities](../assets/billing/Entities.cs.txt) · [View SQL and rules](routines-and-views.md) · [Schema-equivalence procedure](review-checklist.md)

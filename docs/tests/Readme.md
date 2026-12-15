@@ -41,9 +41,19 @@ The smoke tests are intentionally written as a compact, end-to-end walkthrough o
 
 In other words: if you want to understand how Boost is meant to be used, the smoke tests are the shortest path.
 
+## SQLite smoke tests without Docker
+
+Run from the repository root:
+
+```powershell
+dotnet test tests/BoostTest/BoostTest.csproj --filter 'TestCategory=SQLite'
+```
+
+These tests use an isolated in-memory SQLite database to check generated keys, repository reads and writes, context recreation, and transaction rollback. Run the Testcontainers suite for SQL Server, PostgreSQL, and MySQL migrations, routines, and provider-specific behavior.
+
 ## Usage of Testcontainers
 
-This test project uses **Testcontainers** to validate EfCore.Boost against _real database engines_, not mocks, fakes, or in-memory substitutes.
+The provider integration tests use **Testcontainers** to validate EfCore.Boost against SQL Server, PostgreSQL, and MySQL.
 
 A test container is, quite literally, a database server in a box:
 

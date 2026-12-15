@@ -37,7 +37,8 @@ var id = invoice.FindPrimaryKey()!.Properties.Single();
 var customerId = invoice.FindProperty(nameof(Invoice.CustomerId))!;
 var customerForeignKey = invoice.GetForeignKeys().Single();
 var line = context.Model.FindEntityType(typeof(InvoiceLine))!;
-var summary = context.Model.FindEntityType(typeof(InvoiceSummary))!;
+var summary = context.Model.FindEntityType(typeof(InvoiceListItem))!;
+var lineSummary = context.Model.FindEntityType(typeof(InvoiceLineListItem))!;
 var sql = context.Database.GenerateCreateScript();
 
 var prefix = provider == "mysql" ? "billing_" : "";
@@ -56,7 +57,11 @@ if (invoice.GetTableName() != prefix + "Invoice" || invoice.GetSchema() != expec
     !invoice.GetIndexes().Any(index => !index.IsUnique && index.Properties.SequenceEqual([customerId])) ||
     context.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties()).Any(property => property.IsConcurrencyToken) ||
     !line.FindPrimaryKey()!.Properties.Select(property => property.Name).SequenceEqual(["InvoiceId", "LineNo"]) ||
-    summary.GetTableName() != null || summary.GetViewName() != prefix + "InvoiceSummary" ||
+    summary.GetTableName() != null || summary.GetViewName() != prefix + "InvoiceListItem" || summary.GetViewSchema() != expectedSchema ||
+    summary.FindPrimaryKey()!.Properties.Single().Name != nameof(InvoiceListItem.PublicId) ||
+    lineSummary.GetTableName() != null || lineSummary.GetViewName() != prefix + "InvoiceLineListItem" ||
+    lineSummary.GetViewSchema() != expectedSchema ||
+    !lineSummary.FindPrimaryKey()!.Properties.Select(property => property.Name).SequenceEqual(["InvoicePublicId", "LineNo"]) ||
     !sql.Contains("CK_InvoiceLine_Quantity", StringComparison.Ordinal))
     throw new InvalidOperationException($"Unexpected EF model for {provider}.");
 

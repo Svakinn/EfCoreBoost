@@ -9,7 +9,13 @@ public sealed class BillingReads(IConfiguration configuration, string connection
     : ReadUowFactory<BillingContext>(configuration, connectionName)
 {
     public EfReadRepo<Invoice> Invoices => new(Ctx, DbType);
-    public EfReadRepo<InvoiceSummary> InvoiceSummaries => new(Ctx, DbType);
+}
+
+public sealed class BillingReports(IConfiguration configuration, string connectionName)
+    : ReadUowFactory<BillingContext>(configuration, connectionName)
+{
+    public EfReadRepo<InvoiceListItem> Invoices => new(Ctx, DbType);
+    public EfReadRepo<InvoiceLineListItem> InvoiceLines => new(Ctx, DbType);
 }
 
 public sealed class BillingWrites(IConfiguration configuration, string connectionName)
@@ -24,6 +30,7 @@ public sealed class BillingWrites(IConfiguration configuration, string connectio
 public sealed class BillingWorkFactory(IConfiguration configuration)
 {
     public BillingReads Read(string connectionName = "") => new(configuration, connectionName);
+    public BillingReports Report(string connectionName = "") => new(configuration, connectionName);
     public BillingWrites Write(string connectionName = "") => new(configuration, connectionName);
 }
 
