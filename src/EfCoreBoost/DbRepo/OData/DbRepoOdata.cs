@@ -23,9 +23,9 @@
 // Policy behavior
 // ---------------
 // - The ODataPolicy controls allowed features and limits.
-// - When a feature is disallowed (e.g., Filter/OrderBy/Expand/Select/Count),
-//   the implementation ignores that option and appends a message to plan.Report.
-// - This is "soft enforcement" (ignore + report), not "hard enforcement" (throw).
+// - The typed path ignores disallowed options and appends a message to plan.Report.
+// - The plan records select/expand violations before the caller chooses how to materialize it.
+// - The shaped path rejects a select/expand clause that violates policy.
 //
 // Count behavior
 // --------------
@@ -64,10 +64,12 @@ using EfCore.Boost.DbRepo.OData;
 using Microsoft.AspNetCore.OData.Query;
 using Microsoft.AspNetCore.OData.Query.Validator;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.OData;
 using Microsoft.OData.UriParser;
 using System;
 using System.Collections.Generic;
 using System.ComponentModel.DataAnnotations;
+using System.Diagnostics;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
@@ -76,17 +78,17 @@ namespace EfCore.Boost.DbRepo;
 
 /// <summary>
 /// Defines a set of OData query constraints and permissions that control which query options are allowed and their limits for an OData endpoint.
-/// By default everything is allowed except Expand and OrderBy.
+/// By default expansion is disabled.
 /// </summary>
 /// <remarks>
 /// Use this record to configure which OData query options are enabled and to enforce limits on query
 /// complexity. These settings help protect the service from overly complex or expensive queries and can be tailored to
 /// the needs of each endpoint.
 /// </remarks>
-/// <param name="MaxTop">The maximum number of items that can be returned in a single query using the $top option. By default this is null to allow any value.</param>
+/// <param name="MaxTop">The maximum explicit $top. Null allows any value. Root values are clamped and excessive nested values are rejected.</param>
 /// <param name="ServerPageSize">If specified the maximum number of items returned per server-generated page. Null by default -> no limit on page size.</param>
-/// <param name="AllowOrderBy">To allow the use of the $orderby query option; Allowed by default. Overrides AllowedOrderBy of not set.</param>
-/// <param name="AllowedOrderBy">If you want to allow sorting by some columns but not others ($orderby), then list the column names that are permitted here. Null by default. </param>
+/// <param name="AllowOrderBy">Whether the $orderby option is allowed. True by default.</param>
+/// <param name="AllowedOrderBy">Allowed property names or slash-separated property paths. Null allows any order expression.</param>
 /// <param name="AllowFilter">To allow the use of the $filter query option. Allowed by default.</param>
 /// <param name="AllowExpand">To allow the use of the $expand query option. Disallowed by default.</param>
 /// <param name="AllowedExpand">An array of navigation property names that are permitted in the $expand query option. Specify null to allow all navigation properties.</param>
@@ -146,6 +148,7 @@ public partial class EfReadRepo<T> where T : class
     /// All operations are constrained by the provided ODataPolicy.
     /// Disallowed options (for example OrderBy or Filter) are ignored
     /// and recorded in the plan's Report list instead of throwing.
+    /// Select/expand diagnostics are recorded during planning and enforced when applying the shaped projection.
     /// </summary>
     /// <param name="baseQuery">
     /// The base IQueryable defining the security and scope boundaries of the query.
@@ -166,77 +169,76 @@ public partial class EfReadRepo<T> where T : class
     /// </returns>
     public ODataQueryPlan<T> BuildODataQueryPlan(IQueryable<T> baseQuery, ODataQueryOptions<T> options, ODataPolicy? policy = null, bool forceCount = false)
     {
-        if (baseQuery == null) throw new ArgumentNullException("Base query is missing");
-        if (options == null) throw new ArgumentNullException("Options are missing");
+        if (baseQuery == null) throw new ArgumentNullException(nameof(baseQuery));
+        if (options == null) throw new ArgumentNullException(nameof(options));
         policy ??= new ODataPolicy();
         var settings = new ODataQuerySettings();
-        var ret = new ODataQueryPlan<T>(options, policy, forceCount);
-        ret.CountQuery = baseQuery;
-        ret.ItemsQuery = baseQuery;
+        var ret = new ODataQueryPlan<T>(options, policy!, forceCount)
+        {
+            CountQuery = baseQuery,
+            ItemsQuery = baseQuery
+        };
         if (options.Filter != null)
         {
             if (!policy.AllowFilter)
-                ODQueryUtil.AddReport(ret.Report, "FilterIgnored");
+                OdQueryUtil.AddReport(ret.Report, "FilterIgnored");
             else
             {
                 ret.CountQuery = (IQueryable<T>)options.Filter.ApplyTo(ret.CountQuery, settings);
                 ret.ItemsQuery = (IQueryable<T>)options.Filter.ApplyTo(ret.ItemsQuery, settings);
             }
         }
-        if (options.OrderBy != null)
+        if (options.OrderBy is { } orderBy)
         {
+            var allowedOrderBy = OdQueryUtil.BuildAllowSet(policy.AllowedOrderBy);
             if (!policy.AllowOrderBy)
-                ODQueryUtil.AddReport(ret.Report, "OrderByIgnored");
+                OdQueryUtil.AddReport(ret.Report, "OrderByIgnored");
+            else if (allowedOrderBy != null && !OdQueryUtil.IsOrderByAllowed(orderBy.OrderByClause, allowedOrderBy))
+                OdQueryUtil.AddReport(ret.Report, "OrderByIgnored.NotAllowed");
             else
-            {
-                var orderByOk = true;
-                if (policy.AllowedOrderBy != null && policy.AllowedOrderBy.Length != 0)
-                {
-                    var raw = options.RawValues?.OrderBy;
-                    if (!ODQueryUtil.IsOrderByAllowed(raw, policy.AllowedOrderBy))
-                        ODQueryUtil.AddReport(ret.Report, "OrderByIgnored.NotAllowed");
-                    else
-                        ret.ItemsQuery = (IQueryable<T>)options.OrderBy.ApplyTo(ret.ItemsQuery, settings);
-                    orderByOk = false;
-                }
-                if (orderByOk)
-                    ret.ItemsQuery = (IQueryable<T>)options.OrderBy.ApplyTo(ret.ItemsQuery, new ODataQuerySettings());
-            }
+                ret.ItemsQuery = (IQueryable<T>)orderBy.ApplyTo(ret.ItemsQuery, settings);
         }
-
         int? skip = options.Skip?.Value;
         int? top = options.Top?.Value;
         if (skip.HasValue && skip.Value < 0)
         {
-            ODQueryUtil.AddReport(ret.Report, "SkipIgnored.Negative");
+            OdQueryUtil.AddReport(ret.Report, "SkipIgnored.Negative");
             skip = null;
         }
         if (top.HasValue && top.Value < 0)
         {
-            ODQueryUtil.AddReport(ret.Report, "TopIgnored.Negative");
+            OdQueryUtil.AddReport(ret.Report, "TopIgnored.Negative");
             top = null;
         }
         if (!top.HasValue && policy.ServerPageSize.HasValue && policy.ServerPageSize.Value > 0)
         {
             top = policy.ServerPageSize.Value;
-            ODQueryUtil.AddReport(ret.Report, "TopDefaulted.ServerPageSize");
+            OdQueryUtil.AddReport(ret.Report, "TopDefaulted.ServerPageSize");
         }
-        if (top.HasValue && policy.MaxTop.HasValue && policy.MaxTop.Value > 0 && top.Value > policy.MaxTop.Value)
+        if (top.HasValue && policy.MaxTop is >= 0 && top.Value > policy.MaxTop.Value)
         {
             top = policy.MaxTop.Value;
-            ODQueryUtil.AddReport(ret.Report, "TopClamped.MaxTop");
+            OdQueryUtil.AddReport(ret.Report, "TopClamped.MaxTop");
         }
         if (skip.HasValue)
             ret.ItemsQuery = ret.ItemsQuery.Skip(skip.Value);
         if (top.HasValue)
             ret.ItemsQuery = ret.ItemsQuery.Take(top.Value);
-
-        //We do counting if allowed and (paging is used, count requested in options or forced to this function
+        //We do counting if allowed, and (paging is used, count requested in options or forced to this function
         var countRequested = options.Count?.Value == true;
         var pagingUsed = (skip.HasValue && skip.Value > 0) || (top.HasValue && top.Value > 0);
         ret.CountRequested = policy.AllowCount && (forceCount || countRequested || pagingUsed);
         if (!policy.AllowCount && (forceCount || countRequested))
-            ODQueryUtil.AddReport(ret.Report, "CountNotAllowed");
+            OdQueryUtil.AddReport(ret.Report, "CountNotAllowed");
+        try
+        {
+            if (options.SelectExpand is { } selectExpand)
+                OdQueryUtil.ValidateProjection(selectExpand, policy, ret.Report);
+        }
+        catch (ODataException)
+        {
+            OdQueryUtil.AddReport(ret.Report, "ProjectionInvalid");
+        }
         return ret;
     }
 
@@ -267,7 +269,7 @@ public partial class EfReadRepo<T> where T : class
             return plan;
         if (!policy.AllowExpand)
         {
-            ODQueryUtil.AddReport(plan.Report, "ExpandIgnored.PolicyDisallow");
+            OdQueryUtil.AddReport(plan.Report, "ExpandIgnored.PolicyDisallow");
             return plan;
         }
         var allowed = policy.AllowedExpand;
@@ -275,9 +277,9 @@ public partial class EfReadRepo<T> where T : class
         if (allowed != null && allowed.Length != 0)
             allowedSet = new HashSet<string>(allowed.Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()), StringComparer.OrdinalIgnoreCase);
         var includes = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        ODQueryUtil.ExtractIncludePaths(clause.SelectedItems, includes, allowedSet, policy.MaxExpansionDepth, plan.Report);
+        OdQueryUtil.ExtractIncludePaths(clause.SelectedItems, includes, allowedSet, policy.MaxExpansionDepth, plan.Report);
         // Always report nested options present in request (even if includes are empty / disallowed)
-        ODQueryUtil.ReportNestedExpandOptions(clause, plan.Report);
+        OdQueryUtil.ReportNestedExpandOptions(clause, plan.Report);
         if (includes.Count == 0)
             return plan;
         foreach (var p in includes)
@@ -404,8 +406,8 @@ public partial class EfReadRepo<T> where T : class
     /// <summary>
     /// Applies OData $select and/or $expand as projection (shaping) to the plan's ItemsQuery.
     /// After this step, the query no longer returns repository entities. The result element type becomes an internal OData wrapper/projection type,
-    /// so the query must be materialized as shaped objects (for example QueryResult&lt;object&gt;).    ///
-    /// Policy rules are enforced before shaping. Disallowed select/expand requests are ignored and recorded in the plan's Report instead of throwing.
+    /// so the query must be materialized as shaped objects (for example QueryResult&lt;object&gt;).
+    /// The complete select/expand clause must satisfy policy before shaping.
     /// </summary>
     /// <param name="plan">
     /// The query plan produced by BuildODataQueryPlan.
@@ -414,51 +416,22 @@ public partial class EfReadRepo<T> where T : class
     /// Optional OData query settings used by the OData ApplyTo pipeline. If null, default settings are used.
     /// </param>
     /// <returns>
-    /// An untyped IQueryable representing the shaped projection.
+    /// An untyped IQueryable representing the shaped projection, or the items query if no projection was requested.
     /// </returns>
-
+    /// <exception cref="ODataException">The select/expand clause is invalid or violates the projection policy.</exception>
     public IQueryable ApplyODataSelectExpand(ODataQueryPlan<T> plan, ODataQuerySettings? settings = null)
     {
         if (plan == null) throw new ArgumentNullException(nameof(plan));
         if (plan.ItemsQuery == null) throw new ArgumentNullException("ItemsQuery is null.");
         if (plan.Options == null) throw new ArgumentNullException("Options are missing");
         if (plan.Policy == null) throw new ArgumentNullException("Plan is missing");
-        settings ??= new ODataQuerySettings();
-        var policy = plan.Policy;
-        var opts = plan.Options;
-        var clause = opts.SelectExpand?.SelectExpandClause;
-        if (clause == null) return plan.ItemsQuery;
-        var hasSelect = ODQueryUtil.HasSelect(clause);
-        var hasExpand = ODQueryUtil.HasExpand(clause);
-        if (hasSelect && !policy.AllowSelect)
-        {
-            ODQueryUtil.AddReport(plan.Report, "SelectIgnored.PolicyDisallow");
-            hasSelect = false;
-        }
-        if (hasExpand && !policy.AllowExpand)
-        {
-            ODQueryUtil.AddReport(plan.Report, "ExpandIgnored.PolicyDisallow");
-            hasExpand = false;
-        }
-        // allowlist enforcement (paths)
-        if (hasExpand && policy.AllowedExpand != null && policy.AllowedExpand.Length != 0)
-        {
-            var allowedSet = ODQueryUtil.BuildAllowSet(policy.AllowedExpand);
-            if (allowedSet != null)
-            {
-                if (!ODQueryUtil.ExpandClauseAllowed(clause, allowedSet, policy.MaxExpansionDepth, plan.Report))
-                {
-                    ODQueryUtil.AddReport(plan.Report, "ExpandIgnored.NotAllowed");
-                    hasExpand = false;
-                }
-            }
-        }
-        if (!hasSelect && !hasExpand)
+        var selectExpand = plan.Options.SelectExpand;
+        if (selectExpand == null)
             return plan.ItemsQuery;
+        OdQueryUtil.ValidateProjection(selectExpand, plan.Policy);
+        var query = selectExpand.ApplyTo(plan.ItemsQuery, settings ?? new ODataQuerySettings());
         plan.IsShaped = true;
-        // We no longer can map it to T !
-        // We rely on OData to do the projection; result element type will not be T.
-        return opts.SelectExpand!.ApplyTo(plan.ItemsQuery, settings);
+        return query;
     }
 
     /// <summary>

@@ -387,11 +387,12 @@ public interface IReadRepo<T> where T : class
     /// <remarks>
     /// Shaping changes the result type from entities to OData projection wrapper objects.
     /// The returned IQueryable must be materialized using the shaped materializer.
-    /// Disallowed select/expand requests are ignored and recorded in plan.Report.
+    /// The complete select/expand clause must satisfy policy before shaping.
     /// </remarks>
     /// <param name="plan">A plan produced by BuildODataQueryPlan.</param>
     /// <param name="settings">Optional OData settings for ApplyTo. If null, defaults are used.</param>
-    /// <returns>An untyped IQueryable representing the shaped projection.</returns>
+    /// <returns>An untyped IQueryable representing the shaped projection, or the items query if no projection was requested.</returns>
+    /// <exception cref="Microsoft.OData.ODataException">The select/expand clause is invalid or violates the projection policy.</exception>
     IQueryable ApplyODataSelectExpand(ODataQueryPlan<T> plan, ODataQuerySettings? settings = null);
 
     /// <summary>

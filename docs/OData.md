@@ -216,7 +216,11 @@ Important distinction:
 - **Policy** answers: *“What is the client allowed to request?”*
 - **Query plan pipeline** answers: *“How do we execute what we accepted?”*
 
-Disallowed options are ignored and recorded in the plan report.
+The plan leaves disallowed root filters and ordering out of the queries it builds and suppresses disallowed counts. It clamps an explicit root `$top` to a configured `MaxTop`, including zero. These decisions are recorded in `plan.Report`. 
+If `AllowedOrderBy` is configured, every sort term must match an allowed property name or slash-separated property path.
+
+The plan also reports violations found in the select/expand clause. 
+Applying the shaped projection throws if the clause violates policy, including when a nested filter, sort, count, or top exceeds the configured permissions or limits.
 
 ---
 
@@ -379,6 +383,8 @@ Use this when:
 var shapedQuery = repo.ApplyODataSelectExpand(plan);
 var result = await repo.MaterializeODataShapedAsync(plan, shapedQuery, ct);
 ```
+
+If any part of the clause violates policy, `ApplyODataSelectExpand` throws `Microsoft.OData.ODataException` before applying the projection. Handle that exception at the application boundary. A configured `AllowedExpand` matches complete paths such as `Orders` and `Orders.Items`. `MaxExpansionDepth` applies even without an allowlist. Use explicit nested expansions for shaped queries.
 
 Use this when:
 
