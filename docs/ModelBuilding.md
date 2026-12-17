@@ -397,26 +397,17 @@ PostgreSQL:
 
 ### Recommended Collations & Database Generation
 
-For optimal cross-provider compatibility, EfCore.Boost project templates use database-level collation strategies that ensure Case-Insensitivity (CI) and support for modern character sets (UTF-8).
+EfCore.Boost recommends Unicode-capable databases with case-insensitive (CI) comparisons for ordinary business applications. Choose the collation, accent sensitivity and sorting rules appropriate to the application's language, users and region. Review and adapt the template's database creation SQL to the selected settings before creating a database.
 
 #### SQL Server
-The recommended strategy for SQL Server is to use a modern, UTF-8 enabled, Case-Insensitive, Accent-Sensitive collation. 
+Select a modern case-insensitive collation suited to the application's language or region, with Unicode and UTF-8 support where appropriate. Choose accent sensitivity according to the business comparison rules. For example, CI matches `A` and `a`, while accent-sensitive comparison distinguishes `a` from `á`.
 
-**Preferred Collation:** `Latin1_General_100_CI_AS_SC_UTF8`
-- **CI (Case Insensitive):** Matches `A` and `a`.
-- **AS (Accent Sensitive):** Distinguishes `a` from `á`.
-- **SC (Supplementary Characters):** Full support for emoji and supplementary characters.
-- **UTF8:** Native UTF-8 storage (SQL Server 2019+), excellent for cross-language data.
-
-Our templates typically use a fallback strategy during database creation:
-1. `Latin1_General_100_CI_AS_SC_UTF8` (Modern)
-2. `Icelandic_100_CI_AS` (Regional fallback)
-3. `Latin1_General_100_CI_AS` (Legacy fallback)
+Check the available collations on the intended SQL Server or Azure SQL deployment with `sys.fn_helpcollations()`. The templates contain editable primary and fallback collation candidates. Select suitable candidates for the application's locale and the supported server versions before running the create script. Boost's usual `nvarchar` mappings support Unicode.
 
 #### MySQL
-The recommended collation for MySQL is the modern Unicode 9.0+ based case-insensitive collation.
+Prefer a modern Unicode case-insensitive collation appropriate to the application's locale and accent requirements.
 
-**Preferred Collation:** `utf8mb4_0900_as_ci`
+**Example for general accent-sensitive comparisons:** `utf8mb4_0900_as_ci`
 - **utf8mb4:** Full Unicode support (including emoji).
 - **0900:** Based on Unicode 9.0.0 collation algorithm.
 - **as (Accent Sensitive):** Distinguishes `a` from `á`.
@@ -432,12 +423,7 @@ EfCore.Boost encourages **case-insensitive designs**, especially for:
 - identifiers
 - user-facing strings
 
-**Preferred settings:**  
-ENCODING = 'UTF8'  
-LOCALE_PROVIDER = icu  
-ICU_LOCALE = 'en-US';  
-
-*Applications requiring language-specific sorting behavior may choose provider-specific collations or ICU locales appropriate for their region or language.*
+For new databases, prefer `ENCODING = 'UTF8'` and `LOCALE_PROVIDER = icu`. Choose `ICU_LOCALE` according to the application's language, region and sorting requirements.
 
 ---
 

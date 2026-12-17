@@ -19,10 +19,10 @@ Other EF providers may exist in an application. A `DatabaseType` enum value alon
 
 ## String comparison and collations
 
-For a new database with no application-specific comparison or locale preference, follow Boost's template defaults for Unicode text and case-insensitive, accent-sensitive comparisons. The goal is to match `A` with `a` while distinguishing `a` from `á`.
+Prefer Unicode storage and case-insensitive comparisons for new business databases. Choose the locale, sorting rules and accent sensitivity according to the application's users and domain. When the developer leaves the choice open, infer a suitable locale from the intended users, project locale or the developer's language and region, and state the assumption. Adapt the template's database creation scripts to the selected settings.
 
-- SQL Server: prefer `Latin1_General_100_CI_AS_SC_UTF8` where available, with a supported case-insensitive, accent-sensitive fallback. The templates use `Icelandic_100_CI_AS` and `Latin1_General_100_CI_AS` as fallbacks. Boost's usual `nvarchar` mappings remain Unicode.
-- MySQL: prefer `utf8mb4` with `utf8mb4_0900_as_ci` on compatible MySQL versions. Choose a supported equivalent for earlier versions or MariaDB and test its comparison rules.
-- PostgreSQL: prefer UTF-8 and an ICU locale appropriate to the application, using `en-US` as in the templates when the developer has no preference. Boost's `citext` convention supplies case-insensitive comparisons where applied. Ensure its extension exists in the application database.
+- SQL Server and Azure SQL: choose a modern case-insensitive (CI) collation suited to the application's language or region, preferring UTF-8 support where appropriate. Check available collations on the target server with `sys.fn_helpcollations()` and adapt the primary and fallback choices in the creation script to the intended deployments. Boost's usual `nvarchar` mappings support Unicode.
+- MySQL: prefer `utf8mb4` with a case-insensitive collation appropriate to the locale and accent requirements. `utf8mb4_0900_as_ci` is suitable for general accent-sensitive comparisons on compatible MySQL versions. Choose a supported collation for earlier versions or MariaDB and test its comparison rules.
+- PostgreSQL: prefer UTF-8 and an ICU locale appropriate to the application. Boost's `citext` convention supplies case-insensitive comparisons where applied. Ensure its extension exists in the application database.
 
 Follow the application's language, case, accent and uniqueness requirements when different. Preserve the established collation of an existing database unless a change is requested. Verify actual case and accent comparisons, ordering, unique indexes and character lengths on every intended engine, especially before changing an existing comparison contract. [Database creation](database-lifecycle.md#deployment-handoff)

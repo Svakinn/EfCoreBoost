@@ -41,7 +41,7 @@ Design new schemas for consistent behavior across SQL Server, PostgreSQL and MyS
 
 Prefer a Boost semantic string attribute where it fits, or `[StrMed]` for an ordinary medium-length string. For simple one-to-many relationships, declare the FK property and prefer `[ForeignKey(nameof(ParentId))]` on the dependent navigation. Use Fluent configuration for the application's chosen mapping style or behavior the attributes cannot express.
 
-Prefer case-insensitive, accent-sensitive comparisons and Unicode-capable database configurations for new portable schemas, unless the domain requires different comparison rules. Use the provider-appropriate collations or `citext` described in [provider differences](references/providers.md). Prefer semantic decimal attributes for exact business values.
+Prefer Unicode-capable, case-insensitive databases for ordinary business applications. Choose collation and accent sensitivity based on the application's language, region and comparison requirements, adapting the template's database creation scripts accordingly. Use the provider-appropriate collations or `citext` described in [provider differences](references/providers.md). Prefer semantic decimal attributes for exact business values.
 
 For the preferred attribute style, put property attributes on their own line above the property. Compatible attributes for the same column may share a bracketed list, such as `[Key, StrMed]`. Put each table- or view-level attribute on its own bracketed line above the class. Declare intentional secondary indexes, including unique and composite indexes, as EF Core `[Index]` attributes or equivalent Fluent configuration. [Index mapping](references/entity-mapping.md#secondary-indexes)
 

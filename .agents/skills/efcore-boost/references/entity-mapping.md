@@ -112,7 +112,7 @@ public sealed class CustomerTransaction
 }
 ```
 
-The example represents an existing composite-key contract. Verify member order in `FindPrimaryKey().Properties` and in the generated primary key constraint. Match composite FK property order to the principal key's order. For views, declare the ordered EF key with `[ViewKey]` based on the result's row granularity. [Keyed views](routines-and-views.md#keyed-view)
+The example represents a deliberate composite-key contract. Verify member order in `FindPrimaryKey().Properties` and in the generated primary key constraint. Match composite FK property order to the principal key's order. For views, declare the ordered EF key with `[ViewKey]` based on the result's row granularity. [Keyed views](routines-and-views.md#keyed-view)
 
 ## One-to-many relationships
 
@@ -198,7 +198,7 @@ The unique `(RentalId, EquipmentId)` index also supports lookups by `RentalId`. 
 ## Value mappings
 
 - Choose a semantic string attribute when the purpose fits, such as `[Name]` for a name or `[SiteUrl]` for a URL. For ordinary medium-length strings, prefer `[StrMed]` (256 in EF metadata) over inventing an exact limit such as 128. Use an exact length when the application or schema requires one. During a schema-preserving refactor, retain an existing 128-character facet even if a size preset would suit a new model. [Attributes](attributes.md)
-- Prefer Unicode-capable, case-insensitive and accent-sensitive storage and comparison conventions for ordinary searchable strings and identifiers in new databases. Use case-sensitive comparison when the application requires it. Verify actual collation and uniqueness behavior on each target provider. [Provider differences](providers.md#string-comparison-and-collations)
+- Prefer Unicode storage and case-insensitive comparisons for ordinary searchable strings and identifiers in new business databases. Choose collation, sorting and accent sensitivity for the intended language, region and domain. Use case-sensitive comparison when the application requires it. Verify actual collation and uniqueness behavior on each target provider. [Provider differences](providers.md#string-comparison-and-collations)
 - Choose deliberate lengths for indexed or externally supplied values. A length facet does not guarantee database enforcement on PostgreSQL `citext`. Some Boost UoW saves also truncate tracked strings at mapped lengths. Validate before saving when excess length should be rejected. For a PostgreSQL database guarantee on `"Number"`, a provider-specific check such as `char_length("Number"::text) <= 50` can enforce the bound. Confirm the SQL uses the actual physical column name. [Data access](data-access.md)
 - Use `decimal` with explicit money, quantity, percentage or precision intent for exact business values. Use `float` or `double` where approximate numeric behavior is intended. Check scale and rounding in storage, calculations and serialization. A standard `[Precision]` works when the Boost preset does not fit. Confirm actual provider column type and nullability.
 
