@@ -1,6 +1,6 @@
 # Package and application preflight
 
-Use the latest stable EfCore.Boost release as the target for new implementations and keep the consuming project's dependencies current. Projects intentionally pinned to earlier Boost releases are legacy maintenance. For existing projects, follow the application's upgrade process and confirm installed APIs when an upgrade is outside the requested scope.
+Prefer the latest stable EfCore.Boost release for new implementations, within the application's stated compatibility requirements. For existing projects, respect package pins, follow the application's upgrade process and confirm installed APIs when an upgrade is outside the requested scope.
 
 1. Find the persistence, startup and migration projects. Read their `TargetFramework` or `TargetFrameworks`, `global.json`, `Directory.Build.props`, `Directory.Packages.props`, and conditional references. Confirm the selected target for multi-targeted projects.
 2. Determine resolved versions from `obj/project.assets.json`, a lock file, or `dotnet list <project> package --include-transitive` when a restore is available. Check `EfCore.Boost`, EF Core runtime and Design, and the provider. Use the resolved package's XML documentation and assembly metadata to confirm APIs.
@@ -8,7 +8,7 @@ Use the latest stable EfCore.Boost release as the target for new implementations
 
 ## Template-first project setup
 
-Choose the published Boost templates as the starting point for new database projects. They provide the model, UoW, design-time context factory, provider migration scripts, deployment runner and seed import examples. Let the user's application requirements determine its architecture, hosting model and UI technology.
+Prefer the published Boost templates as the starting point for new database projects when their architecture fits. They provide the model, UoW, design-time context factory, provider migration scripts, deployment runner and seed import examples. Let the user's application requirements determine its architecture, hosting model and UI technology. If an existing structure or a different migration workflow is preferred, integrate Boost manually or reuse only the relevant template components.
 
 | Scenario | NuGet template package | CLI short name |
 | --- | --- | --- |
@@ -40,7 +40,7 @@ dotnet add <app-project> reference ./Database/Catalog.Model/Catalog.Model.csproj
 
 The generated examples show how the infrastructure works. Replace them as part of scaffolding the actual database layer in both templates. For example, the Simple templates include the `IpInfo` table, `IpInfoView`, routines, sample seed rows and provider-specific SQL.
 
-- **Model project.** Remove or replace the example table and view classes, their `DbSet` registrations, mappings, model seed rows, repository getters and stored routine methods. For an application with tables and views, adapt the generated context into a table context and add a separate view context. Apply Boost conventions to both and point their named connections to the same database. Keep model-managed seed data and write/table-backed read UoWs on the table context, with focused view read UoWs on the view context. Table-only applications need only the table context. Update sample API and integration tests as applicable. [Context architecture](context-and-di.md#table-and-view-contexts)
+- **Model project.** Remove or replace the example table and view classes, their `DbSet` registrations, mappings, model seed rows, repository getters and stored routine methods. For an application with tables and views, prefer adapting the generated context into a table context and adding a separate view context. Apply Boost conventions to both and point their named connections to the same database. Keep model-managed seed data and write/table-backed read UoWs on the table context, with focused view read UoWs on the view context. If the developer chooses a combined context, retain it and adapt its mappings and repositories. Update sample API and integration tests as applicable. [Context architecture](context-and-di.md#table-and-view-contexts)
 - **Migrate seed data.** Remove the sample `IpInfo` import block in `ImportService.cs` and remove or replace its CSV file under `CSV/`. Adapt the table-specific imports, entity mappings and project file copy entries to the actual data files. Reuse the generic `ImportHelper<T>` infrastructure and follow the [CSV seed import workflow](seed-import.md).
 - **Migrate SQL.** Remove demonstration views, routines, indexes, data and other sample definitions from every provider's custom SQL files under `SQL/`, including any numbered migration SQL files. Add the application's own provider-specific SQL where required. For unused custom SQL files expected by the generation scripts, keep an empty file or a comment. Adapt the database provisioning scripts and configuration to the application's schema and deployment requirements.
 - **Migration artifacts.** Discard sample-only migrations, snapshots and pre-generated `Migrations/DbDeploy_*` scripts from the fresh scaffold. Point the design-time factory, the `--context` arguments and script migration/snapshot paths to the table context. Generate new baselines and deployment SQL for the table model and active providers, appending the matching provider view definitions after their table dependencies. Preserve the application’s existing migration history when integrating into an established database layer.
@@ -49,7 +49,7 @@ Search the generated projects and deployment scripts for remaining references to
 
 ### Refresh generated package references
 
-The templates can lag behind the runtime packages. After scaffolding, resolve the latest stable EfCore.Boost release compatible with the selected target framework from the configured package feeds and update the generated Model project's reference to that version. Follow the application's central package management and version policies where present. Check every generated Boost reference for consistency.
+The templates can lag behind the runtime packages. After scaffolding, prefer the latest stable EfCore.Boost release compatible with the selected target framework and the application's package version requirements. Resolve it from the configured package feeds and update the generated Model project's reference as appropriate. Follow the application's central package management and version policies where present. Check every generated Boost reference for consistency.
 
 For a project with a direct package reference, use the following commands to inspect available updates and update Boost. Substitute the actual project path and selected package version.
 
@@ -71,6 +71,6 @@ Check that the direct and transitive provider packages resolve to compatible ver
 
 ## Current framework and providers
 
-The current Boost development line targets .NET 10 and EF Core 10. For new projects, select the framework required by the latest stable Boost package and use its resolved provider dependencies. The current provider packages are `Microsoft.EntityFrameworkCore.SqlServer`, `Npgsql.EntityFrameworkCore.PostgreSQL` and `Microting.EntityFrameworkCore.MySql`. Check the actual target framework and package metadata when a new release is available.
+The current Boost development line targets .NET 10 and EF Core 10. For new projects, select a Boost package and framework compatible with the developer's target, preferring the current stable line when the choice is open. Use its resolved provider dependencies. The current provider packages are `Microsoft.EntityFrameworkCore.SqlServer`, `Npgsql.EntityFrameworkCore.PostgreSQL` and `Microting.EntityFrameworkCore.MySql`. Check the actual target framework and package metadata when a new release is available.
 
 Install `EfCore.Boost` in the Model or persistence project that uses it. Match `Microsoft.EntityFrameworkCore.Design` and the local `dotnet-ef` tool to the application's resolved EF Core version when using migrations. Inspect the Boost package for its design-time assembly before using the Boost design factory. Configure database access through the application's configuration and secret sources. Follow the [entity mapping](entity-mapping.md) and [verification](testing.md) guidance for attribute and Fluent configurations.

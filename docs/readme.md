@@ -26,12 +26,23 @@ It standardizes how you handle the following 10 key areas:
 
 ---
 
+## Development philosophy and AI skills
+
+The library, templates and AI skill share a design philosophy for building database-backed applications. Learn about the preferred patterns, their trade-offs and how to adapt them to your own architecture.
+
+- [Design Philosophy](./DesignPhilosophy.md) — architectural choices, templates and trade-offs.
+- [AI Skills](./AISkills.md) — installation, usage and example prompts for Codex and Claude Code.
+- [EfCore.Boost skill instructions and resources](../.agents/skills/efcore-boost/SKILL.md)
+
+---
+
 ## 🚀 Getting Started
 
-Setup from template, model extension, migrations, and deployment workflow.
+Start with an AI coding agent, create a solution from a template directly, or integrate Boost into an existing application.
 
-→ [Getting Started Guide](./GettingStarted.md)  
-→ [Manual Installation & Integration](./manual.md)
+- [Getting Started with an AI Coding Agent](./AISkills.md#install-the-skill)
+- [Getting Started Guide](./GettingStarted.md)
+- [Manual Installation & Integration](./manual.md)
 
 ---
 

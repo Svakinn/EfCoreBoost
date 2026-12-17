@@ -1,12 +1,12 @@
 # Database creation, migrations and deployment
 
-Start by identifying the active provider or providers, target database, last deployed migration, separate SQL objects and seed requirements. Keep database provisioning, schema deployment and data transfer distinct.
+Start by identifying the active provider or providers, target database, last deployed migration, separate SQL objects and seed requirements. Keep database provisioning, schema deployment and data transfer distinct. The Migrate project and script workflow described below are Boost template defaults. Follow the developer's chosen workflow, such as separate provider migration projects, direct EF CLI commands or an existing deployment pipeline, when applicable. Preserve the established provider scope and deployment history.
 
 With the preferred two-context architecture, the table context owns EF migrations, snapshots and model-managed seed data for each provider. The view context maps read models over the same database. Keep all provider-specific view definitions in the Migrate project, alongside the table context's migration artifacts. [Context architecture](context-and-di.md#table-and-view-contexts)
 
 ## Choose migration providers
 
-For a new database layer, follow the user's prompt. If the user specifies SQL Server, Azure SQL, PostgreSQL, MySQL or MariaDB, prepare that provider's migrations only. If several are requested, prepare exactly the requested set. When no database type is specified, prepare migrations and custom SQL for all three Boost provider families (SQL Server, PostgreSQL and MySQL), including the Azure provisioning option under SQL Server. The later choice of a local development server selects which prepared migration to execute. Preserve all prepared providers unless the user narrows the application's database support.
+For a new database layer, follow the user's prompt and any established provider requirements. If the user specifies SQL Server, Azure SQL, PostgreSQL, MySQL or MariaDB, prepare that provider's migrations only. If several are requested, prepare exactly the requested set. When no provider preference or requirement is established, default to migrations and custom SQL for all three Boost provider families (SQL Server, PostgreSQL and MySQL), including the Azure provisioning option under SQL Server. The later choice of a local development server selects which prepared migration to execute. Preserve all existing supported providers unless the user narrows the application's database support.
 
 ### Retain provider-specific files
 

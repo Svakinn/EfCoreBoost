@@ -58,8 +58,9 @@ if (context.Model.GetEntityTypes().Count() != 6 || context.Model.GetEntityTypes(
 foreach (var table in context.Model.GetEntityTypes().Where(entity => entity.GetTableName() != null))
 {
     var key = table.FindPrimaryKey()!.Properties.Single();
-    var lastChanged = table.FindProperty("LastChanged")!;
+    var lastChanged = table.FindProperty("LastChangedUtc")!;
     if (key.Name != "Id" || key.ClrType != typeof(long) || key.ValueGenerated != ValueGenerated.OnAdd ||
+        lastChanged.GetColumnName(StoreObjectIdentifier.Table(table.GetTableName()!, table.GetSchema())) != "LastChangedUtc" ||
         lastChanged.ClrType != typeof(DateTime) || lastChanged.IsNullable || lastChanged.ValueGenerated != ValueGenerated.Never ||
         lastChanged.FindAnnotation("EfBoost:LastChangedUtc")?.Value is not true ||
         !table.GetIndexes().Any(index => !index.IsUnique && index.Properties.SequenceEqual([lastChanged, key])))

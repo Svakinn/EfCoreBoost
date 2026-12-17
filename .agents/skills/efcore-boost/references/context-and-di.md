@@ -2,7 +2,7 @@
 
 ## Table and view contexts
 
-The preferred EfCore.Boost architecture for a database with both tables and SQL views is two distinct EF Core `DbContext` types targeting the same underlying database. This provides separate EF models and focused application interfaces with one migration owner. A table-only application can use a single context.
+The preferred EfCore.Boost architecture for a database with both tables and SQL views is two distinct EF Core `DbContext` types targeting the same underlying database. This provides separate EF models and focused application interfaces with one migration owner. A table-only application or an application with a chosen combined tables-and-views model can use a single context. Preserve the chosen context boundaries and migration ownership when adapting the examples below.
 
 | Responsibility | Table context | View context |
 | --- | --- | --- |
@@ -26,9 +26,11 @@ For the two-context architecture, choose explicit named entries such as `Billing
 
 The billing factory defaults to `BillingTables` for `Read()` and `Write()`, and `BillingViews` for `Report()`. Configure both names when using those defaults. The names are application conventions. Boost's configuration overload accepts the name selected by the caller.
 
-The config-backed factory composes `AutoIncrementConcurrencyInterceptor` and, by default, the UTC session interceptor. With custom `DbContextOptions` or the lower-level factory overloads, attach the required Boost interceptors explicitly. For example, use `optionsBuilder.AddInterceptors(new AutoIncrementConcurrencyInterceptor())` on a custom options path if the model uses a Boost version counter. Ensure runtime, design-time and tests apply the same model and provider conventions.
+The config-backed factory composes `AutoIncrementConcurrencyInterceptor` and, by default, the UTC session interceptor. With custom `DbContextOptions` or the lower-level factory overloads, attach the required Boost interceptors explicitly. For example, use `optionsBuilder.AddInterceptors(new AutoIncrementConcurrencyInterceptor())` on a custom options path if the model uses `[AutoIncrement]` or `[AutoIncrementConcurrency]`. The interceptor advances the revision in either mode. The choice of attribute and application logic determines when conflicts are checked. Ensure runtime, design-time and tests apply the same model and provider conventions.
 
 ## Factories and ownership
+
+For new application services, prefer injecting a lightweight application UoW factory, creating a fresh UoW when the operation needs database access and disposing it at the operation boundary. Direct UoW construction is convenient in migration tools and console programs. Scoped DI-owned UoWs and existing creation strategies are supported alternatives.
 
 - For reads, use a concrete class derived from `ReadUowFactory<TContext>` or `DbReadUow<TContext>`. For writes, derive from `UowFactory<TContext>` or `DbUow<TContext>`. Expose repository getters that bind to the current `Ctx`. Prefer `Func<TContext>` or the appropriate factory interface to integrate with an existing creation policy.
 - Boost's `IUowFactory<TContext>` creates **contexts**. The application's injected factory creates **units of work** and chooses the operation's connection entry. Register a stateless configuration-backed app factory as singleton if useful, or use a scoped service when it depends on scoped inputs. The operation owns the UoW it creates and disposes it in a `using` scope. If DI creates a scoped UoW, let DI dispose it. [Registration and factory example](../assets/billing/BillingData.cs.txt)

@@ -5,7 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Billing;
 
 [Index(nameof(Code), IsUnique = true)]
-[Index(nameof(LastChanged), nameof(Id))]
+[Index(nameof(LastChangedUtc), nameof(Id))]
 public sealed class CustomerGroup
 {
     [DbAutoUid]
@@ -15,12 +15,12 @@ public sealed class CustomerGroup
     [Name]
     public required string DisplayName { get; set; }
     [LastChangedUtc]
-    public required DateTime LastChanged { get; set; }
+    public required DateTime LastChangedUtc { get; set; }
 }
 
 [Index(nameof(PublicId), IsUnique = true)]
 [Index(nameof(CustomerGroupId))]
-[Index(nameof(LastChanged), nameof(Id))]
+[Index(nameof(LastChangedUtc), nameof(Id))]
 public sealed class Customer
 {
     [DbAutoUid]
@@ -33,7 +33,7 @@ public sealed class Customer
     public required string DisplayName { get; set; }
 
     [LastChangedUtc]
-    public required DateTime LastChanged { get; set; }
+    public required DateTime LastChangedUtc { get; set; }
 
     public long? CustomerGroupId { get; set; }
     [ForeignKey(nameof(CustomerGroupId))]
@@ -45,7 +45,7 @@ public sealed class Customer
 [Index(nameof(Number), IsUnique = true)]
 [Index(nameof(PublicId), IsUnique = true)]
 [Index(nameof(CustomerId))]
-[Index(nameof(LastChanged), nameof(Id))]
+[Index(nameof(LastChangedUtc), nameof(Id))]
 public sealed class Invoice
 {
     [DbAutoUid]
@@ -61,7 +61,7 @@ public sealed class Invoice
     public decimal Total { get; set; }
 
     [LastChangedUtc]
-    public required DateTime LastChanged { get; set; }
+    public required DateTime LastChangedUtc { get; set; }
 
     public long CustomerId { get; set; }
 
@@ -72,7 +72,7 @@ public sealed class Invoice
 }
 
 [Index(nameof(Code), IsUnique = true)]
-[Index(nameof(LastChanged), nameof(Id))]
+[Index(nameof(LastChangedUtc), nameof(Id))]
 public sealed class ProductGroup
 {
     [DbAutoUid]
@@ -82,12 +82,12 @@ public sealed class ProductGroup
     [Name]
     public required string DisplayName { get; set; }
     [LastChangedUtc]
-    public required DateTime LastChanged { get; set; }
+    public required DateTime LastChangedUtc { get; set; }
 }
 
 [Index(nameof(Code), IsUnique = true)]
 [Index(nameof(ProductGroupId))]
-[Index(nameof(LastChanged), nameof(Id))]
+[Index(nameof(LastChangedUtc), nameof(Id))]
 public sealed class Product
 {
     [DbAutoUid]
@@ -98,7 +98,7 @@ public sealed class Product
     [Name]
     public required string DisplayName { get; set; }
     [LastChangedUtc]
-    public required DateTime LastChanged { get; set; }
+    public required DateTime LastChangedUtc { get; set; }
 
     public long? ProductGroupId { get; set; }
     [ForeignKey(nameof(ProductGroupId))]
@@ -107,7 +107,7 @@ public sealed class Product
 
 [Index(nameof(InvoiceId), nameof(LineNo), IsUnique = true)]
 [Index(nameof(ProductId))]
-[Index(nameof(LastChanged), nameof(Id))]
+[Index(nameof(LastChangedUtc), nameof(Id))]
 public sealed class InvoiceLine
 {
     [DbAutoUid]
@@ -125,7 +125,7 @@ public sealed class InvoiceLine
     [Money]
     public decimal VatAmount { get; set; }
     [LastChangedUtc]
-    public required DateTime LastChanged { get; set; }
+    public required DateTime LastChangedUtc { get; set; }
 
     [ForeignKey(nameof(ProductId))]
     public Product? Product { get; set; }

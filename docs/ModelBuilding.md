@@ -141,7 +141,7 @@ Instead, prefer Boost conventions and intent-based attributes/fluent APIs where 
 | SQL Server `newsequentialid()` | SQL Server-specific GUID generation | `[DbGuid]` |
 | PostgreSQL `gen_random_uuid()` | PostgreSQL-specific GUID generation | `[DbGuid]` |
 | `.HasSequence(...)` | Sequence support and behavior differ by provider | Prefer Boost ID allocation strategies |
-| `[Timestamp]` / `.IsRowVersion()` | SQL Server-specific concurrency mechanism | `[AutoIncrementConcurrency]` |
+| `[Timestamp]` / `.IsRowVersion()` | SQL Server-specific concurrency mechanism | Prefer `[AutoIncrement]` for application-controlled revision checks. Use `[AutoIncrementConcurrency]` for automatic EF enforcement. |
 
 ### Example: Cross-Provider Concurrency
 
@@ -154,14 +154,15 @@ public byte[] RowVersion { get; set; } = [];
 entity.Property(x => x.RowVersion).IsRowVersion();
 ```
 This works well on SQL Server but does not translate naturally across providers.  
-EfCore.Boost instead recommends provider-neutral numeric concurrency tokens:
+EfCore.Boost supports a provider-neutral numeric revision counter, preferably with application-controlled checks on operations that need them.
+
 ```csharp
-[AutoIncrementConcurrency]
-public long Version { get; set; }
-//or fluently:
-entity.Property(x => x.Version).HasAutoIncrementConcurrency();
+[AutoIncrement]
+public int Version { get; set; }
+// Fluent equivalent:
+entity.Property(x => x.Version).HasAutoIncrement();
 ```
-This allows Boost to apply consistent optimistic concurrency behavior across SQL Server, PostgreSQL, and MySQL.  
+The application decides when to compare the revision with the current database value. For automatic EF enforcement on every tracked update and delete, use `[AutoIncrementConcurrency]` or `HasAutoIncrementConcurrency()`. See [Concurrency Columns](#concurrency-columns) for the two strategies.
 
 ---
 # Model Configuration
@@ -196,7 +197,8 @@ To avoid naming collisions with common domain properties (like `Name` or `Email`
 | **Purpose: Name** | `[Name] public string FullName { get; set; }`                | `builder.Property(x => x.FullName).HasPurposeName();` |
 | **Money** | `[Money] public decimal Price { get; set; }`                  | `builder.Property(x => x.Price).HasPurposeMoney();` |
 | **Qty** | `[Qty] public decimal Amount { get; set; }` | `builder.Property(x => x.Amount).HasPurposeQty();` |
-| **Concurrency** | `[AutoIncrementConcurrency] public int Version { get; set; }` | `builder.Property(x => x.Version).HasAutoIncrementConcurrency();` |
+| **Revision counter** | `[AutoIncrement] public int Version { get; set; }` | `builder.Property(x => x.Version).HasAutoIncrement();` |
+| **Automatic concurrency** | `[AutoIncrementConcurrency] public int Version { get; set; }` | `builder.Property(x => x.Version).HasAutoIncrementConcurrency();` |
 | **No Cascade** | `[NoCascadeDelete]` on navigation                             | `builder.HasOne(...).WithMany(...).HasNoCascadeDelete();` |
 | **Schema** | `[DbSchema("sales")]` on class                                | `builder.Entity<T>().HasDbSchema("sales");` |
 
@@ -214,7 +216,7 @@ public class Customer
     public string Name { get; set; }
     [Money]
     public decimal Balance { get; set; }
-    [AutoIncrementConcurrency]
+    [AutoIncrement]
     public int Version { get; set; }
 }
 ```
@@ -231,7 +233,7 @@ protected override void OnModelCreating(ModelBuilder modelBuilder)
         entity.Property(x => x.Id).HasDbAutoUid();
         entity.Property(x => x.Name).HasStrShort();
         entity.Property(x => x.Balance).HasPurposeMoney();
-        entity.Property(x => x.Version).HasAutoIncrementConcurrency();
+        entity.Property(x => x.Version).HasAutoIncrement();
     });
 }
 ```
@@ -355,6 +357,7 @@ This guarantees:
 EfCore.Boost strongly encourages:
 
 - Store point-in-time values as UTC using `DateTime`.
+- Prefer a `Utc` suffix on both the property and column name for new UTC timestamps, for example `CreatedUtc`, `LastChangedUtc`, or `ExpiresUtc`. Respect established names in existing models.
 - Normalize any `DateTimeOffset` values to UTC before persistence.
 - Convert to local time or specific timezones only at UI boundaries.
 - If the original offset must be preserved for business reasons, store it explicitly in a separate column.
@@ -413,10 +416,10 @@ Our templates typically use a fallback strategy during database creation:
 #### MySQL
 The recommended collation for MySQL is the modern Unicode 9.0+ based case-insensitive collation.
 
-**Preferred Collation:** `utf8mb4_0900_sci`
+**Preferred Collation:** `utf8mb4_0900_as_ci`
 - **utf8mb4:** Full Unicode support (including emoji).
 - **0900:** Based on Unicode 9.0.0 collation algorithm.
-- **ai (Accent Sensitive):** 
+- **as (Accent Sensitive):** Distinguishes `a` from `á`.
 - **ci (Case Insensitive):** Consistent with Boost's case-insensitive design.
 
 #### PostgreSQL
@@ -509,31 +512,15 @@ Different databases rely on different mechanisms:
 
 Because these approaches differ in **column type, behavior, and EF configuration**, writing portable applications becomes difficult.
 
-EfCore.Boost provides a **uniform cross-provider approach** to concurrency using a simple integer version column.
+EfCore.Boost provides a **uniform cross-provider approach** to revision tracking using a simple integer column. Add it when a particular application operation needs stale-edit detection, such as saving a user edit form.
 
 ---
 
-## Automatic Concurrency Handling 
+## Application-controlled revision checks (preferred)
 
- [AutoIncrementConcurrency]
+Apply `[AutoIncrement]` to one nonnullable `int` property when a revision is needed. A `long` is also supported. Register `AutoIncrementConcurrencyInterceptor` when configuring the context yourself. The configuration-based Boost factory registers it automatically for both revision attributes.
 
-When optimistic concurrency is needed, apply it to one nonnullable `int` or `long` property. Register `AutoIncrementConcurrencyInterceptor` when configuring the context yourself. The configuration-based Boost factory registers it automatically. Initial zero is valid.
-
-Behavior:
-
-- the column is automatically incremented whenever the row changes
-- EF Core treats the column as a **concurrency token**
-- conflicting updates raise the standard EF Core `DbUpdateConcurrencyException`
-- behavior is consistent across SQL Server, PostgreSQL, and MySQL
-
-Benefits:
-
-- predictable cross-database behavior
-- no provider-specific column types
-- migration friendly
-- easy debugging and inspection
-
-Example:
+This gives the application control over where it enforces a conflict check. A user saving an edit can compare the revision that was originally displayed with the database's current revision. An import pipeline, replication process or background synchronization task can continue to update the same entity without an automatic EF revision check.
 
 ```csharp
 public class Product
@@ -541,72 +528,44 @@ public class Product
     [DbAutoUid]
     public long Id { get; set; }
     [StrShort]
-    public string Name { get; set; }
-    [AutoIncrementConcurrency]
-    public long Version { get; set; }
+    public required string Name { get; set; }
+    [AutoIncrement]
+    public int Version { get; set; }
 }
 ```
 
-Whenever the row changes, the version value increments automatically.
+When the user opens an edit form, send the product's current version to the client. On submission, use a fresh write UoW to load the product again and compare the submitted version with the database value immediately before applying the edit.
 
-If another process updates the row first, EF Core detects the mismatch
-and throws a concurrency exception.
+In the following example, `authorizedProducts` is an authorized `QueryTracked()` query obtained from the fresh write UoW. The method returns `false` if the product is unavailable or the edit is stale, and `true` after a successful save.
 
-------------------------------------------------------------------------
+```csharp
+var product = await authorizedProducts.SingleOrDefaultAsync(p => p.Id == rowId, ct);
+if (product is null || product.Version != incoming.Version)
+    return false;
 
-## Automatic Versioning Without Exceptions
-
-EF Core's concurrency system is **strict by design**.
-
-If a concurrency token is present, EF Core **always enforces it**, which
-can cause problems in scenarios where the data layer is used for more
-than user edits, such as:
-
--   data replication
--   background synchronization
--   import pipelines
--   system maintenance tasks
-
-In these scenarios concurrency exceptions are often undesirable.
-
-EfCore.Boost therefore provides an alternative attribute.
-
-    [AutoIncrement]
-
-Behavior:
-
--   the column automatically increments whenever the row changes
--   **no EF concurrency exception is triggered**
--   the column can be used for **manual concurrency checks**
-
-Example:
-
-``` csharp
-public class Product
-{
-    [DbAutoUid]
-    public long Id { get; set; }
-    [StrShort]
-    public string Name { get; set; }
-    [AutoIncrement]
-    public long Version { get; set; }
-}
+product.Name = incoming.Name;
+await uow.SaveChangesAsync(ct);
+return true;
 ```
 
-The version column still tracks row changes, but the application can
-decide **when and how to verify concurrency**.
+The Boost interceptor advances the revision on tracked changes. The application can display a conflict and let the user reload the current data when the versions differ. Background writes can omit the comparison.
 
-Typical pattern:
+### When a stronger guarantee is needed
 
-``` csharp
-// retrieve current server version
-var serverVersion = await uow.Products.QueryUnTracked()
-    .Where(p => p.Id == rowId).Select(p => p.Version).FirstAsync();
-// manual concurrency validation
-if (serverVersion != incoming.Version) throw new ConcurrencyConflictException();
+A separate database read and save leaves a short interval in which a concurrent writer can still modify the row. When that possibility must be prevented, use a conditional update that includes the expected revision in its predicate and advances the revision in the same statement. `ExecuteUpdateAsync` can perform this operation and report whether a row matched. [EF Core conditional updates](https://learn.microsoft.com/en-us/ef/core/saving/execute-insert-update-delete#concurrency-control-and-rows-affected)
+
+Bulk and direct SQL updates bypass the Boost save interceptor. Advance the revision explicitly on writes that invalidate edits. The interceptor advances the tracked original value, so simultaneous unchecked tracked updates can write the same next version or an outdated version. When reliable advancement under concurrent writes is essential, increment the current stored version atomically or serialize the writers.
+
+## Automatic Concurrency Handling
+
+When every tracked update and delete for an entity must validate the original revision, use `[AutoIncrementConcurrency]` on one nonnullable `int` or `long` property with the same Boost interceptor registered. EF checks the original revision during `SaveChanges` and raises `DbUpdateConcurrencyException` when it has changed.
+
+```csharp
+[AutoIncrementConcurrency]
+public int Version { get; set; }
 ```
 
-------------------------------------------------------------------------
+Use this mode when application requirements explicitly call for automatic concurrency enforcement. It also applies to ordinary tracked import and synchronization writes, which must resolve or retry revision conflicts when their original values become stale. [EF Core optimistic concurrency](https://learn.microsoft.com/en-us/ef/core/saving/concurrency)
 
 ## Design Philosophy
 
@@ -614,8 +573,8 @@ EfCore.Boost separates **version tracking** from **conflict enforcement**.
 
 | Attribute | Behavior |
 |---|---|
-|`[AutoIncrementConcurrency]`|Automatically increments the version and enables EF Core concurrency enforcement.|
-|`[AutoIncrement]`|Automatically increments the version but leaves concurrency checks to the application.|
+|`[AutoIncrement]`|Increments the version on tracked updates and leaves the choice of conflict checks to the application. Preferred for selected operations such as saving edits.|
+|`[AutoIncrementConcurrency]`|Increments the version on tracked updates and enables EF Core concurrency enforcement on tracked updates and deletes.|
 
 This gives developers control to choose the appropriate model for each
 workload.
@@ -977,7 +936,7 @@ Boost standardizes timestamp handling to avoid provider-specific ambiguity.
 
 Recommended usage:
 
-- Use `DateTime` for persisted timestamps.
+- Use `DateTime` for persisted point-in-time timestamps, with a `Utc` suffix for new UTC property and column names.
 - Store all timestamps in UTC.
 - Normalize `DateTimeOffset` to UTC if used for persistence.
 - Convert to local time only at UI boundaries.

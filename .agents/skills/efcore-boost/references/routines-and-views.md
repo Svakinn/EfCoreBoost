@@ -49,6 +49,8 @@ This is a good fit for CQRS. The write model preserves relationships and amounts
 
 ## Routines
 
+For a portable routine contract, use input parameters and return the result as a scalar, a one-column list or a tabular result set. Use a non-query helper for side effects. OUT, INOUT and OUTPUT parameters are provider-specific and should be used only when the application's provider-specific contract calls for them. A mapped view model can also represent a routine result with the same shape and key semantics. Expose a physical view through a read repository, and expose a routine through a typed UoW method.
+
 Choose a UoW method by result shape and confirm the overloads on the installed package. Run table writes through a table UoW. Read-only routine paths belong in the focused read UoW whose model and authorized connection match the result and access requirements. On the inspected line:
 
 - `RunRoutineNonQueryAsync` performs a command. `RunRoutineLongAsync` or `RunRoutineStringAsync` reads one scalar.

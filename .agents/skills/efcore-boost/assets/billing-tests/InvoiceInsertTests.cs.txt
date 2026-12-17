@@ -43,13 +43,13 @@ public sealed class InvoiceInsertTests
         var work = new BillingWorkFactory(configuration);
         using var writes = work.Write();
         var changedAt = DateTime.UtcNow;
-        var customer = new Customer { DisplayName = "Example Customer", LastChanged = changedAt };
+        var customer = new Customer { DisplayName = "Example Customer", LastChangedUtc = changedAt };
         var customerPublicId = customer.PublicId;
         Assert.AreNotEqual(Guid.Empty, customerPublicId);
         writes.Customers.Add(customer);
-        var invoice = new Invoice { Customer = customer, Number = "INV-001", Total = 123.4500m, LastChanged = changedAt };
+        var invoice = new Invoice { Customer = customer, Number = "INV-001", Total = 123.4500m, LastChangedUtc = changedAt };
         writes.Invoices.Add(invoice);
-        var line = new InvoiceLine { Invoice = invoice, LineNo = 1, Quantity = 1, LastChanged = changedAt };
+        var line = new InvoiceLine { Invoice = invoice, LineNo = 1, Quantity = 1, LastChangedUtc = changedAt };
         writes.InvoiceLines.Add(line);
         await writes.SaveChangesAsync(ct);
 
@@ -60,7 +60,7 @@ public sealed class InvoiceInsertTests
         await writes.RunInTransactionAsync(async token =>
         {
             invoice.Total = 130.0000m;
-            invoice.LastChanged = DateTime.UtcNow;
+            invoice.LastChangedUtc = DateTime.UtcNow;
             await writes.SaveChangesAsync(token);
 
             var pending = await writes.ReadReportInCurrentTransactionAsync(invoice.PublicId, token);
@@ -73,8 +73,8 @@ public sealed class InvoiceInsertTests
         Assert.IsNotNull(saved);
         Assert.AreEqual(invoice.PublicId, saved.PublicId);
         Assert.AreEqual(130.0000m, saved.Total);
-        Assert.AreEqual(DateTimeKind.Utc, saved.LastChanged.Kind);
-        Assert.IsTrue((saved.LastChanged - invoice.LastChanged).Duration() < TimeSpan.FromMilliseconds(1));
+        Assert.AreEqual(DateTimeKind.Utc, saved.LastChangedUtc.Kind);
+        Assert.IsTrue((saved.LastChangedUtc - invoice.LastChangedUtc).Duration() < TimeSpan.FromMilliseconds(1));
 
         using var reports = work.Report();
         var report = await reports.Invoices.RowByKeyUnTrackedAsync(ct, invoice.PublicId);

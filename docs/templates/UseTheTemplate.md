@@ -2,6 +2,8 @@
 
 This guide explains how to install and use the templates for **EfCore.Boost**. These templates provide a production-oriented starting point for database-backed applications using Entity Framework Core, following the recommended architecture of EfCore.Boost.
 
+Their project structure, separate migration tool and multi-provider SQL generation workflow are deliberate design choices. You can adapt the generated projects to your own architecture and deployment process. The [design philosophy](../DesignPhilosophy.md#templates-and-the-database-lifecycle) explains these choices and their trade-offs. The [AI skills guide](../AISkills.md) explains how to direct an agent when generating or adapting a project.
+
 ## Installation
 
 Both templates are distributed via NuGet. You can install them using the .NET CLI:

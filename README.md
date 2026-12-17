@@ -242,11 +242,35 @@ dotnet add package EfCore.Boost --version 10.0.5
 
 ---
 
+## Development philosophy and AI skills
+
+EfCore.Boost combines three complementary components.
+
+| Component | Purpose |
+| --- | --- |
+| Library | Provider-aware conventions, repositories, units of work and database utilities. |
+| Templates | A starting architecture for model development, multi-provider migrations, deployment and testing. |
+| AI skills | Technical knowledge and an opinionated approach to database design and application-facing data access. |
+
+The templates and the AI skill reflect design choices developed to promote consistency, portability and long-term maintainability. They give developers new to database architecture a coherent approach and experienced teams a set of defaults they can adapt to their needs.
+
+Developers remain in control of their architecture. The skill respects project conventions and explicit preferences, including alternative key strategies, Fluent API mappings, context organization, migration workflows and provider choices.
+
+[Learn more in the documentation](./docs/readme.md#development-philosophy-and-ai-skills).
+
+---
+
 ## 🚀 Quick Start
 
-### Start with a Template (Recommended)
+### Start with an AI Coding Agent
 
-The easiest way to get started with EfCore.Boost is to use the solution template:
+Install the EfCore.Boost skill in an AI coding agent such as Codex or Claude Code and describe the application you want to build. The agent can choose and adapt a suitable template, design the database model, and prepare migrations, data access and tests according to your requirements.
+
+> Use the EfCore.Boost skill to build an application for managing pets, with an API and a PostgreSQL database.
+
+### Start with a Template
+
+For direct setup, use the solution template:
 
 ```bash
 dotnet new install EfCore.Boost.Template.Simple.Solution@8.0.5
@@ -374,11 +398,6 @@ Model construction becomes more direct as well. Intent is expressed on the model
  
 ---
 
-## AI skills
-
-- Guidance for using EfCore.Boost in applications, including portable mappings, data access, and migrations. [EfCore.Boost skill](./.agents/skills/efcore-boost/SKILL.md)
-
----
 ## 🏷 License
 MIT.
 
