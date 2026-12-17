@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Billing;
 
-public sealed class BillingContext(DbContextOptions<BillingContext> options) : DbContext(options)
+public sealed class BillingTableContext(DbContextOptions<BillingTableContext> options) : DbContext(options)
 {
     public const string Schema = "billing";
 
@@ -11,8 +11,8 @@ public sealed class BillingContext(DbContextOptions<BillingContext> options) : D
     public DbSet<Invoice> Invoices => Set<Invoice>();
     public DbSet<Product> Products => Set<Product>();
     public DbSet<InvoiceLine> InvoiceLines => Set<InvoiceLine>();
-    public DbSet<InvoiceListItem> InvoiceListItems => Set<InvoiceListItem>();
-    public DbSet<InvoiceLineListItem> InvoiceLineListItems => Set<InvoiceLineListItem>();
+    public DbSet<CustomerGroup> CustomerGroups => Set<CustomerGroup>();
+    public DbSet<ProductGroup> ProductGroups => Set<ProductGroup>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -29,5 +29,17 @@ public sealed class BillingContext(DbContextOptions<BillingContext> options) : D
             _ => throw new NotSupportedException($"Unsupported provider for this example: {provider}")
         };
         modelBuilder.Entity<InvoiceLine>().ToTable(table => table.HasCheckConstraint("CK_InvoiceLine_Quantity", check));
+    }
+}
+
+public sealed class BillingViewContext(DbContextOptions<BillingViewContext> options) : DbContext(options)
+{
+    public DbSet<InvoiceListItem> InvoiceListItems => Set<InvoiceListItem>();
+    public DbSet<InvoiceLineListItem> InvoiceLineListItems => Set<InvoiceLineListItem>();
+
+    protected override void OnModelCreating(ModelBuilder modelBuilder)
+    {
+        base.OnModelCreating(modelBuilder);
+        modelBuilder.ApplyEfBoostConventions(this, BillingTableContext.Schema);
     }
 }

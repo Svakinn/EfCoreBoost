@@ -2,6 +2,8 @@
 
 Start by identifying the active provider or providers, target database, last deployed migration, separate SQL objects and seed requirements. Keep database provisioning, schema deployment and data transfer distinct.
 
+With the preferred two-context architecture, the table context owns EF migrations, snapshots and model-managed seed data for each provider. The view context maps read models over the same database. Keep all provider-specific view definitions in the Migrate project, alongside the table context's migration artifacts. [Context architecture](context-and-di.md#table-and-view-contexts)
+
 ## Choose migration providers
 
 For a new database layer, follow the user's prompt. If the user specifies SQL Server, Azure SQL, PostgreSQL, MySQL or MariaDB, prepare that provider's migrations only. If several are requested, prepare exactly the requested set. When no database type is specified, prepare migrations and custom SQL for all three Boost provider families (SQL Server, PostgreSQL and MySQL), including the Azure provisioning option under SQL Server. The later choice of a local development server selects which prepared migration to execute. Preserve all prepared providers unless the user narrows the application's database support.
@@ -28,7 +30,7 @@ The Migrate project contains both the tools for generating the migration artifac
 
 - Run `MsMigrate.ps1`, `PgMigrate.ps1` or `MyMigrate.ps1` to create a fresh baseline during initial development. These scripts clear that provider's existing migration sources and generate new migrations and SQL.
 - Run the corresponding `MsAddMigration.ps1`, `PgAddMigration.ps1` or `MyAddMigration.ps1` when preparing an incremental change. These scripts preserve the selected provider's history and build a numbered deployment artifact for the new migration.
-- The scripts and `Helpers.ps1` handle activating the selected provider's migration and snapshot files, disabling other provider histories through `.cs`/`.xcs` file extensions, invoking `dotnet ef migrations add` and `dotnet ef migrations script`, and merging provider-specific hand-written SQL in the required order. The resulting `Migrations/DbDeploy_*` files are the artifacts consumed by the Migrate executable.
+- The scripts and `Helpers.ps1` handle activating the selected provider's migration and snapshot files, disabling other provider histories through `.cs`/`.xcs` file extensions, invoking `dotnet ef migrations add` and `dotnet ef migrations script`, and merging provider-specific hand-written SQL in the required order. Set each script's `$migrations` entry and snapshot/output paths to the actual table context. Include `--context <table-context>` in every EF CLI invocation. Merge the view definitions after the underlying tables and columns exist. The resulting `Migrations/DbDeploy_*` files are the artifacts consumed by the Migrate executable.
 
 For example, from a generated Migrate project directory, the following PowerShell command prepares the initial SQL Server deployment artifact for the named `CatalogMs` connection.
 
@@ -39,8 +41,8 @@ pwsh -File ./PS/MsMigrate.ps1 -ConnName CatalogMs
 If PowerShell execution is unavailable, read the provider script and `Helpers.ps1` where accessible and reproduce their workflow using the available shell, EF CLI and file operations. For example, after activating the intended provider history, the underlying initial-generation commands for the same SQL Server profile are similar to these from the migration project directory. Substitute the actual project, context, migration and output names.
 
 ```text
-dotnet ef migrations add InitCatalogContext --context CatalogContext --project Catalog.Migrate.csproj --output-dir Migrations/MsSQL/SnapCatalogContext -- --connName CatalogMs
-dotnet ef migrations script 0 InitCatalogContext --context CatalogContext --project Catalog.Migrate.csproj --output Migrations/MsSQL/InitCatalogContext.sql -- --connName CatalogMs
+dotnet ef migrations add InitCatalogTableContext --context CatalogTableContext --project Catalog.Migrate.csproj --output-dir Migrations/MsSQL/SnapCatalogTableContext -- --connName CatalogMs
+dotnet ef migrations script 0 InitCatalogTableContext --context CatalogTableContext --project Catalog.Migrate.csproj --output Migrations/MsSQL/InitCatalogTableContext.sql -- --connName CatalogMs
 ```
 
 Combine the generated SQL with `SQL/MsSql.sql` in that order, retaining the SQL Server batch boundaries expected by the deployment runner, and write the complete artifact to `Migrations/DbDeploy_MsSQL.sql`. For incremental generation, use the previous and newly added migration names as the script range, and append the corresponding numbered custom SQL file. Follow the generated project's README and this documented pipeline if the PowerShell scripts themselves cannot be read. Preserve the application's migration history and use the [Migrate executable](#deployment-handoff) to apply the reviewed artifacts.
@@ -52,28 +54,45 @@ When designing a new model, start with the [portable mapping defaults](entity-ma
 Build the Migrate project to copy the prepared SQL and seed files to its output directory. Use its command-line executable for normal database deployment and select the named target connection. The [deployment commands](#deployment-handoff) handle the following steps.
 
 1. Run the Migrate project's `createdb` (or `create`) command when the user requests creation of a new database. Ensure the create SQL and named connection profile specify the same database name, with the appropriate encoding/collation, roles and extensions. Internally, the command uses the provider's create SQL and `ExecuteAdminDbSqlScriptAsync` on a configuration-backed UoW. Its admin context targets SQL Server `master`, PostgreSQL `postgres`, or the MySQL server without the application database name. Use the authorized admin identity and target, and adapt the Azure provisioning path when required.
-2. Run the Migrate project's `migrate` command to apply the selected provider's reviewed baseline deployment script, including the tables, views, procedures and functions. Internally the runner uses `ExecSqlScriptAsync`, which executes the script without an added outer transaction by default. Review the script's own transaction boundaries and the engine's DDL semantics.
+2. Run the Migrate project's `migrate` command to apply the selected provider's reviewed baseline deployment script, including the table migrations followed by the SQL views and routines whose dependencies now exist. Internally the runner uses `ExecSqlScriptAsync`, which executes the script without an added outer transaction by default. Review the script's own transaction boundaries and the engine's DDL semantics.
 3. Run the Migrate project's `import` command for default and operational seed data. Keep small static lookup rows in migrations when they must be part of the schema release. Use the `check` command and verify the resulting schema, required routine/view definitions and seed data. In environments with a DBA-managed deployment workflow, the generated SQL artifacts are also available for that workflow.
 
-Using EF `EnsureCreatedAsync` is appropriate for a disposable, migrations-free model test. It cannot establish an EF migration history for incremental deployments or create a mapped physical view or routine automatically.
+Using EF `EnsureCreatedAsync` on the table context is appropriate for a disposable, migrations-free model test. Deploy the physical views and routines explicitly when the test uses them. Use the table context's migration artifacts for release deployment and incremental upgrades.
 
 ## Editable seed data
 
-Prefer user-editable, UTF-8 CSV files for application defaults, lookup values and initial business data. Keep them under `CSV/` in the Migrate project so the user can add or revise rows as the application evolves. Use one comma-delimited file per dataset, with explicit headers, stable business keys or deliberate seed IDs, and clear references between tables. CSV files work with text editors and spreadsheet applications and are easy to review in source control. Keep the import logic and its CSV files together in the migration project.
+Prefer user-editable, UTF-8 CSV files for application defaults, lookup values and initial business data. Keep them under `CSV/` in the Migrate project so the user can add or revise rows as the application evolves. Use one comma-delimited file per dataset, with explicit headers, stable business keys or deliberate seed IDs, and clear references between tables. Populate UTC change timestamps on imported rows and preserve stable public GUIDs when the dataset uses them. CSV files work with text editors and spreadsheet applications and are easy to review in source control. Keep the import logic and its CSV files together in the migration project.
 
-Adapt `ImportService.cs` for the application's actual tables and reuse `ImportHelper<T>` for bulk insertion. Prefer preserving explicit auto-generated IDs during initial seeding of an empty database, especially when parent and child CSV files reference those IDs. When adding seed rows to an existing database, check for ID conflicts and ensure any remapping of incoming IDs also updates the dependent foreign keys. Choose a safe skip, abort or incremental import policy for nonempty tables. See [CSV seed import](seed-import.md) for the implementation workflow, examples and identity handling. Keep `HasData` for small, fixed rows that must be versioned with the schema.
+Adapt `ImportService.cs` for the application's actual tables and reuse `ImportHelper<T>` for bulk insertion through the table context's UoW. Prefer preserving explicit auto-generated IDs during initial seeding of an empty database, especially when parent and child CSV files reference those IDs. When adding seed rows to an existing database, check for ID conflicts and ensure any remapping of incoming IDs also updates the dependent foreign keys. Choose a safe skip, abort or incremental import policy for nonempty tables. See [CSV seed import](seed-import.md) for the implementation workflow, examples and identity handling. Keep `HasData` in the table context for small, fixed rows that must be versioned with the schema.
 
 ## Design time and incremental upgrades
 
 For a change to a deployed schema, start with the [portability review](review-checklist.md#review-existing-databases-for-portability). Use the deployed migration as the starting point for each active provider and account for existing data, keys and API identifiers.
 
 - For views, build DDL against the effective provider model and include it in the project's [view migration workflow](view-creation.md#put-the-view-in-the-migration-workflow).
-- Inspect the startup and migrations projects, their EF Design dependency, the `dotnet-ef` version and the application's history table. The Boost design assembly may ship inside `EfCore.Boost`. Where it does, a concrete `EfCore.Boost.Design.DesignDbContextFactoryBase<TContext>` overrides `CreateContext(IConfigurationRoot configuration, string connName)` and can return `SecureContextFactory.CreateDbContextForMigrations<TContext, TFactory>(configuration, connName)`. The helper uses the concrete factory's assembly for migrations. Use the working directory, settings filename and environment for the installed version. Pass `-- --connName <name>` when the concrete factory supports it.
-- Generate against the actual target provider and that provider's snapshot. For a new schema change, use the app's established `dotnet ef migrations add` flow. For deployment, generate SQL from the deployed migration to the intended target. Review both the C# migration and provider SQL. Preserve existing histories and avoid generating from the wrong provider snapshot.
-- If supported by the project, a named context and provider connection can use a reviewed script command such as the following. Use actual project paths and migrations from the consuming app.
+- Inspect the startup and migrations projects, their EF Design dependency, the `dotnet-ef` version and the application's history table. Register the design-time factory for the table context in the Migrate project. The Boost design assembly may ship inside `EfCore.Boost`. Where it does, a concrete `EfCore.Boost.Design.DesignDbContextFactoryBase<TContext>` overrides `CreateContext(IConfigurationRoot configuration, string connName)` and can return `SecureContextFactory.CreateDbContextForMigrations<TContext, TFactory>(configuration, connName)`. The helper uses the concrete factory's assembly for migrations. Use the working directory, settings filename and environment for the installed version. Pass `-- --connName <name>` when the concrete factory supports it.
+- Generate against the table context, actual target provider and that provider's snapshot. For a new schema change, use the app's established `dotnet ef migrations add` flow with an explicit context. For deployment, generate SQL from the deployed migration to the intended target. Include view-only SQL changes in the same deployment history. Review both the C# migration and provider SQL. Preserve existing histories and avoid generating from the wrong provider snapshot.
+- For an existing combined context, preserve its table migration ownership and context type where practical when moving view mappings into a separate context. Review the resulting model diff for changes to tables, constraints, seeds or unintended view/table operations. Account for existing migration metadata and snapshots before any context rename. Review SQL object dependencies and retain the previous deployed view definitions in the upgrade workflow.
+
+For example, in `Billing.Migrate`, a design-time factory for the billing sample is:
+
+```csharp
+using Billing;
+using EfCore.Boost;
+using EfCore.Boost.Design;
+using Microsoft.Extensions.Configuration;
+
+public sealed class BillingTableContextFactory : DesignDbContextFactoryBase<BillingTableContext>
+{
+    protected override BillingTableContext CreateContext(IConfigurationRoot configuration, string connName)
+        => SecureContextFactory.CreateDbContextForMigrations<BillingTableContext, BillingTableContextFactory>(configuration, connName);
+}
+```
+
+Use the migration or table connection profile as appropriate to the authorized deployment and select the table context explicitly. Use actual project paths and migrations from the consuming app.
 
 ```text
-dotnet ef migrations script <deployed-migration> <target-migration> --project <migration-project> --startup-project <startup-project> --context <context-type> --output <sql-file> -- --connName <connection-name>
+dotnet ef migrations script <deployed-migration> <target-migration> --project <migration-project> --startup-project <startup-project> --context <table-context> --output <sql-file> -- --connName <migration-connection-name>
 ```
 
 - In generated Boost projects, use the provider's incremental `*AddMigration.ps1` script or reproduce the [deployment artifact preparation](#prepare-deployment-artifacts) commands against the existing provider history. Use a disposable copy for experimental generation. Check helper names, SQL files and configuration filenames for correct paths and casing. Execute the Migrate project with `migrate --script <path>` to apply the reviewed numbered artifact explicitly.
@@ -147,7 +166,7 @@ For MariaDB, use the MySQL migration family and set the connection provider to `
 
 ### Initialize and run
 
-1. Choose the local development database name and connection profile. Configure both the migration tool and application for that database. Preserve any existing nondevelopment profiles.
+1. Choose the local development database name and connection profiles. Configure the migration tool, table context and view context for that same database. For local development both UoW types may use the same profile explicitly. Preserve any existing nondevelopment profiles.
 2. Review and adapt the retained database creation SQL to the actual development database name, collation, roles and engine version. If provider-native provisioning or a container's initialization creates the database, verify that target and continue with schema deployment.
 3. Generate the selected engine's migration artifacts if they are missing. Execute the [Migrate project's deployment commands](#deployment-handoff) to create the database if needed, apply the reviewed schema and view SQL, import seed data and verify the schema and required rows. Use the established incremental workflow for an existing application database.
 4. Start the application against the local development profile and confirm it can read and write as required. A one-provider local run leaves migration artifacts for the other requested providers available for future deployment.

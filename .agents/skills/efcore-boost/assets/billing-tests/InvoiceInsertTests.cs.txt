@@ -21,31 +21,66 @@ public sealed class InvoiceInsertTests
 
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["DefaultAppConnName"] = "Test",
-            ["DBConnections:Test:Provider"] = "PostgreSql",
-            ["DBConnections:Test:ConnectionString"] = database.GetConnectionString(),
-            ["DBConnections:Test:Postgres:ServerVersion"] = "16.3"
+            ["DefaultAppConnName"] = "BillingTables",
+            ["DBConnections:BillingTables:Provider"] = "PostgreSql",
+            ["DBConnections:BillingTables:ConnectionString"] = database.GetConnectionString(),
+            ["DBConnections:BillingTables:Postgres:ServerVersion"] = "16.3",
+            ["DBConnections:BillingViews:Provider"] = "PostgreSql",
+            ["DBConnections:BillingViews:ConnectionString"] = database.GetConnectionString(),
+            ["DBConnections:BillingViews:Postgres:ServerVersion"] = "16.3"
         }).Build();
-        // This insert smoke test needs tables only. Deployment tests should apply the actual SQL artifacts.
-        using (var setup = SecureContextFactory.CreateDbContext<BillingContext>(configuration))
+        // Use a disposable baseline; application deployment uses the real migration artifacts.
+        using (var setup = SecureContextFactory.CreateDbContext<BillingTableContext>(configuration, "BillingTables"))
+        {
             await setup.Database.EnsureCreatedAsync(ct);
+            foreach (var name in new[] { "InvoiceListItem.sql", "InvoiceLineListItem.sql" })
+            {
+                var sql = await File.ReadAllTextAsync(Path.Combine(AppContext.BaseDirectory, "Views", name), ct);
+                await setup.Database.ExecuteSqlRawAsync(sql, ct);
+            }
+        }
 
-        using var writes = new BillingWrites(configuration, "Test");
-        var customer = new Customer { DisplayName = "Example Customer" };
+        var work = new BillingWorkFactory(configuration);
+        using var writes = work.Write();
+        var changedAt = DateTime.UtcNow;
+        var customer = new Customer { DisplayName = "Example Customer", LastChanged = changedAt };
         var customerPublicId = customer.PublicId;
         Assert.AreNotEqual(Guid.Empty, customerPublicId);
         writes.Customers.Add(customer);
-        var invoice = new Invoice { Customer = customer, Number = "INV-001", Total = 123.4500m };
+        var invoice = new Invoice { Customer = customer, Number = "INV-001", Total = 123.4500m, LastChanged = changedAt };
         writes.Invoices.Add(invoice);
+        var line = new InvoiceLine { Invoice = invoice, LineNo = 1, Quantity = 1, LastChanged = changedAt };
+        writes.InvoiceLines.Add(line);
         await writes.SaveChangesAsync(ct);
 
         Assert.IsGreaterThan(0L, invoice.Id);
+        Assert.IsGreaterThan(0L, line.Id);
         Assert.AreEqual(customerPublicId, customer.PublicId);
-        using var reads = new BillingReads(configuration, "Test");
+
+        await writes.RunInTransactionAsync(async token =>
+        {
+            invoice.Total = 130.0000m;
+            invoice.LastChanged = DateTime.UtcNow;
+            await writes.SaveChangesAsync(token);
+
+            var pending = await writes.ReadReportInCurrentTransactionAsync(invoice.PublicId, token);
+            Assert.IsNotNull(pending);
+            Assert.AreEqual(130.0000m, pending.Total);
+        }, ct: ct);
+
+        using var reads = work.Read();
         var saved = await reads.Invoices.RowByKeyUnTrackedAsync(ct, invoice.Id);
         Assert.IsNotNull(saved);
         Assert.AreEqual(invoice.PublicId, saved.PublicId);
-        Assert.AreEqual(123.4500m, saved.Total);
+        Assert.AreEqual(130.0000m, saved.Total);
+        Assert.AreEqual(DateTimeKind.Utc, saved.LastChanged.Kind);
+        Assert.IsTrue((saved.LastChanged - invoice.LastChanged).Duration() < TimeSpan.FromMilliseconds(1));
+
+        using var reports = work.Report();
+        var report = await reports.Invoices.RowByKeyUnTrackedAsync(ct, invoice.PublicId);
+        Assert.IsNotNull(report);
+        Assert.AreEqual(saved.Total, report.Total);
+        Assert.IsNotNull(await reports.InvoiceLines.RowByKeyUnTrackedAsync(ct, invoice.PublicId, line.LineNo));
     }
 
     public TestContext TestContext { get; set; } = null!;

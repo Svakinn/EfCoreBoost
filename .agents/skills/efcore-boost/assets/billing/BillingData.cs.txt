@@ -1,37 +1,52 @@
+using EfCore.Boost;
 using EfCore.Boost.DbRepo;
 using EfCore.Boost.UOW;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Billing;
 
 public sealed class BillingReads(IConfiguration configuration, string connectionName)
-    : ReadUowFactory<BillingContext>(configuration, connectionName)
+    : ReadUowFactory<BillingTableContext>(configuration, connectionName)
 {
     public EfReadRepo<Invoice> Invoices => new(Ctx, DbType);
 }
 
 public sealed class BillingReports(IConfiguration configuration, string connectionName)
-    : ReadUowFactory<BillingContext>(configuration, connectionName)
+    : ReadUowFactory<BillingViewContext>(configuration, connectionName)
 {
     public EfReadRepo<InvoiceListItem> Invoices => new(Ctx, DbType);
     public EfReadRepo<InvoiceLineListItem> InvoiceLines => new(Ctx, DbType);
 }
 
 public sealed class BillingWrites(IConfiguration configuration, string connectionName)
-    : UowFactory<BillingContext>(configuration, connectionName)
+    : UowFactory<BillingTableContext>(configuration, connectionName)
 {
     public EfRepo<Customer> Customers => new(Ctx, DbType);
     public EfRepo<Invoice> Invoices => new(Ctx, DbType);
     public EfRepo<InvoiceLine> InvoiceLines => new(Ctx, DbType);
     public EfRepo<Product> Products => new(Ctx, DbType);
+
+    public async Task<InvoiceListItem?> ReadReportInCurrentTransactionAsync(Guid publicId, CancellationToken ct)
+    {
+        var transaction = Ctx.Database.CurrentTransaction
+            ?? throw new InvalidOperationException("A table transaction is required.");
+
+        // The table UoW owns the connection and transaction, including their disposal.
+        await using var views = SecureContextFactory.CreateDbContext<BillingViewContext>(Configuration!, ConfigName!,
+            connection: Ctx.Database.GetDbConnection());
+        await using var enlisted = await views.Database.UseTransactionAsync(transaction.GetDbTransaction(), ct);
+        return await new EfReadRepo<InvoiceListItem>(views, DbType).RowByKeyUnTrackedAsync(ct, publicId);
+    }
 }
 
 public sealed class BillingWorkFactory(IConfiguration configuration)
 {
-    public BillingReads Read(string connectionName = "") => new(configuration, connectionName);
-    public BillingReports Report(string connectionName = "") => new(configuration, connectionName);
-    public BillingWrites Write(string connectionName = "") => new(configuration, connectionName);
+    public BillingReads Read(string connectionName = "BillingTables") => new(configuration, connectionName);
+    public BillingReports Report(string connectionName = "BillingViews") => new(configuration, connectionName);
+    public BillingWrites Write(string connectionName = "BillingTables") => new(configuration, connectionName);
 }
 
 public static class BillingRegistration

@@ -1,4 +1,3 @@
-using System.ComponentModel.DataAnnotations;
 using System.ComponentModel.DataAnnotations.Schema;
 using EfCore.Boost.Model.Attributes;
 using Microsoft.EntityFrameworkCore;
@@ -6,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Billing;
 
 [Index(nameof(Code), IsUnique = true)]
+[Index(nameof(LastChanged), nameof(Id))]
 public sealed class CustomerGroup
 {
     [DbAutoUid]
@@ -14,9 +14,13 @@ public sealed class CustomerGroup
     public required string Code { get; set; }
     [Name]
     public required string DisplayName { get; set; }
+    [LastChangedUtc]
+    public required DateTime LastChanged { get; set; }
 }
 
 [Index(nameof(PublicId), IsUnique = true)]
+[Index(nameof(CustomerGroupId))]
+[Index(nameof(LastChanged), nameof(Id))]
 public sealed class Customer
 {
     [DbAutoUid]
@@ -28,6 +32,9 @@ public sealed class Customer
     [Name]
     public required string DisplayName { get; set; }
 
+    [LastChangedUtc]
+    public required DateTime LastChanged { get; set; }
+
     public long? CustomerGroupId { get; set; }
     [ForeignKey(nameof(CustomerGroupId))]
     public CustomerGroup? CustomerGroup { get; set; }
@@ -38,6 +45,7 @@ public sealed class Customer
 [Index(nameof(Number), IsUnique = true)]
 [Index(nameof(PublicId), IsUnique = true)]
 [Index(nameof(CustomerId))]
+[Index(nameof(LastChanged), nameof(Id))]
 public sealed class Invoice
 {
     [DbAutoUid]
@@ -52,6 +60,9 @@ public sealed class Invoice
     [Money]
     public decimal Total { get; set; }
 
+    [LastChangedUtc]
+    public required DateTime LastChanged { get; set; }
+
     public long CustomerId { get; set; }
 
     [ForeignKey(nameof(CustomerId))]
@@ -61,6 +72,7 @@ public sealed class Invoice
 }
 
 [Index(nameof(Code), IsUnique = true)]
+[Index(nameof(LastChanged), nameof(Id))]
 public sealed class ProductGroup
 {
     [DbAutoUid]
@@ -69,39 +81,53 @@ public sealed class ProductGroup
     public required string Code { get; set; }
     [Name]
     public required string DisplayName { get; set; }
+    [LastChangedUtc]
+    public required DateTime LastChanged { get; set; }
 }
 
+[Index(nameof(Code), IsUnique = true)]
+[Index(nameof(ProductGroupId))]
+[Index(nameof(LastChanged), nameof(Id))]
 public sealed class Product
 {
-    [Key, DatabaseGenerated(DatabaseGeneratedOption.None), StrCode]
+    [DbAutoUid]
+    public long Id { get; set; }
+    [StrCode]
     public required string Code { get; set; }
 
     [Name]
     public required string DisplayName { get; set; }
+    [LastChangedUtc]
+    public required DateTime LastChanged { get; set; }
+
     public long? ProductGroupId { get; set; }
     [ForeignKey(nameof(ProductGroupId))]
     public ProductGroup? ProductGroup { get; set; }
 }
 
-[PrimaryKey(nameof(InvoiceId), nameof(LineNo))]
+[Index(nameof(InvoiceId), nameof(LineNo), IsUnique = true)]
+[Index(nameof(ProductId))]
+[Index(nameof(LastChanged), nameof(Id))]
 public sealed class InvoiceLine
 {
+    [DbAutoUid]
+    public long Id { get; set; }
     public long InvoiceId { get; set; }
-
-    [DatabaseGenerated(DatabaseGeneratedOption.None)]
     public int LineNo { get; set; }
 
     [Qty]
     public decimal Quantity { get; set; }
-    [StrCode]
-    public string? ProductCode { get; set; }
+    public long? ProductId { get; set; }
     [Money]
     public decimal OriginalAmount { get; set; }
     [Money]
     public decimal NetAmount { get; set; }
     [Money]
     public decimal VatAmount { get; set; }
-    [ForeignKey(nameof(ProductCode))]
+    [LastChangedUtc]
+    public required DateTime LastChanged { get; set; }
+
+    [ForeignKey(nameof(ProductId))]
     public Product? Product { get; set; }
 
     [ForeignKey(nameof(InvoiceId))]

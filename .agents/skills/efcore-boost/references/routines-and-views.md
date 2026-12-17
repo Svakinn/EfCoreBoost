@@ -2,7 +2,7 @@
 
 ## Keyed view
 
-Map a read model with `[ViewKey(nameof(Id))]` or list all composite key members in order on `[ViewKey]`. The composite list configures the EF key directly. Ensure the view SQL returns a single row per key tuple, with nonnullable, stable members. Use the view's `SELECT` list to control physical column order. Verify the EF key member sequence separately. Supply `[DbSchema]` if the view uses a different schema or physical name. [Table and view key order](entity-mapping.md#composite-keys)
+Choose the view key according to the granularity of its result. A one-row-per-table-row view can project that table's stable `Id` or `PublicId` as its key. A grouped or joined view may need several key members to uniquely identify each result row. Map those members in order on `[ViewKey]`. Ensure the view SQL returns a single row per key tuple, with nonnullable, stable members. Use the view's `SELECT` list to control physical column order. Verify the EF key member sequence separately. Supply `[DbSchema]` if the view uses a different schema or physical name. [Table and view key order](entity-mapping.md#composite-keys)
 
 ```csharp
 using EfCore.Boost.Model.Attributes;
@@ -16,18 +16,18 @@ public sealed class InvoiceLineSummary
 }
 ```
 
-Expose a keyed view as an EF `DbSet<T>` and through `EfReadRepo<T>`. For Fluent mapping, use `HasViewKey(nameof(...)).ToView(name, schema)` before applying Boost conventions. Verify the finalized view name, key, MySQL prefix where applicable, and that the entity has only a view mapping. Keyless EF views are suitable for query-only cases where no unique key exists. A keyless result cannot use repository key lookup.
+Register each keyed view as an EF `DbSet<T>` in the separate view context and expose it through `EfReadRepo<T>` in a focused read UoW. For Fluent mapping, use `HasViewKey(nameof(...)).ToView(name, schema)` before applying Boost conventions. Verify the finalized view name, key, MySQL prefix where applicable, and that the entity has only a view mapping. Keep its SQL definition in the Migrate project owned by the table context. Keyless EF views are suitable for query-only cases where no unique key exists. A keyless result cannot use repository key lookup. [Context architecture](context-and-di.md#table-and-view-contexts)
 
 ## Public query view
 
-The billing example has two read models over the same tables. `BillingReports` exposes only the views to the reporting endpoint. `BillingWrites` keeps edits on the tables. [View models](../assets/billing/Entities.cs.txt) · [Read and write UoWs](../assets/billing/BillingData.cs.txt) · [Provider SQL and migrations](view-creation.md)
+The billing example has two flat read models over the same physical tables. `BillingReports` uses `BillingViewContext` and the named `BillingViews` connection. `BillingWrites` and `BillingReads` use `BillingTableContext` and the named `BillingTables` connection. This keeps the EF models and their application interfaces distinct. [View models](../assets/billing/Entities.cs.txt) · [Table and view contexts](../assets/billing/BillingContext.cs.txt) · [Read and write UoWs](../assets/billing/BillingData.cs.txt) · [Provider SQL and migrations](view-creation.md)
 
 | View | Row and key | Reporting fields |
 | --- | --- | --- |
 | `InvoiceListItem` | One row per invoice, keyed by `PublicId` | Payer ID and name, payer group code and name, line count, `TotalOrig` before discounts and VAT, and the stored invoice total |
 | `InvoiceLineListItem` | One row per line, keyed by `InvoicePublicId` and `LineNo` | Payer and payer group, product code and name, product group code and name, quantity, net amount after discounts and before VAT, and VAT amount |
 
-In this example `Invoice.CustomerId` identifies the payer. The invoice view aggregates line count and original amounts by invoice before joining. An invoice without lines returns zero for both values. The line view uses left joins for the optional product and product group, so a manual line or an ungrouped product remains visible. The payer's group is optional in both views. These views show current group memberships, which is useful for current reporting. Store the posted classification separately when historical reports must preserve it.
+In this example `Invoice.CustomerId` identifies the payer. Each invoice line has a generated `Id` and enforces uniqueness on `(InvoiceId, LineNo)`. The line view uses the invoice's external `PublicId` and the stable line number as its composite key for reporting. If line numbers can change, choose a projected stable line identifier as the view key. The invoice view aggregates line count and original amounts by invoice before joining. An invoice without lines returns zero for both values. The line view uses left joins through `ProductId` for the optional product and product group, so a manual line or an ungrouped product remains visible. Product codes come from the product table. The payer's group is optional in both views. These views show current group memberships, which is useful for current reporting. Store the posted classification separately when historical reports must preserve it.
 
 ## OData and Excel reporting
 
@@ -49,7 +49,7 @@ This is a good fit for CQRS. The write model preserves relationships and amounts
 
 ## Routines
 
-Choose a UoW method by result shape and confirm the overloads on the installed package. On the inspected line:
+Choose a UoW method by result shape and confirm the overloads on the installed package. Run table writes through a table UoW. Read-only routine paths belong in the focused read UoW whose model and authorized connection match the result and access requirements. On the inspected line:
 
 - `RunRoutineNonQueryAsync` performs a command. `RunRoutineLongAsync` or `RunRoutineStringAsync` reads one scalar.
 - `RunRoutineLongListAsync` reads a list of first-column values. `RunRoutineQueryAsync<TResult>` materializes a mapped result type. `SetUpRoutineQuery<TResult>` builds a no-tracking query through EF raw SQL.

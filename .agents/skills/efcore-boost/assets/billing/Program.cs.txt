@@ -17,15 +17,22 @@ var connectionString = provider switch
 // These options are only for model inspection. This program never opens the connection.
 IConfiguration configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
 {
-    ["DefaultAppConnName"] = "ModelProbe",
-    ["DBConnections:ModelProbe:Provider"] = provider,
-    ["DBConnections:ModelProbe:ConnectionString"] = connectionString,
-    ["DBConnections:ModelProbe:MySql:ServerVersion"] = "8.0.36"
+    ["DefaultAppConnName"] = "BillingTables",
+    ["DBConnections:BillingTables:Provider"] = provider,
+    ["DBConnections:BillingTables:ConnectionString"] = connectionString,
+    ["DBConnections:BillingTables:MySql:ServerVersion"] = "8.0.36",
+    ["DBConnections:BillingViews:Provider"] = provider,
+    ["DBConnections:BillingViews:ConnectionString"] = connectionString,
+    ["DBConnections:BillingViews:MySql:ServerVersion"] = "8.0.36"
 }).Build();
 
 using var services = new ServiceCollection().AddSingleton(configuration).AddBillingPersistence().BuildServiceProvider();
-_ = services.GetRequiredService<BillingWorkFactory>();
-using var context = SecureContextFactory.CreateDbContext<BillingContext>(configuration);
+var work = services.GetRequiredService<BillingWorkFactory>();
+using var reads = work.Read();
+using var reports = work.Report();
+using var writes = work.Write();
+using var context = SecureContextFactory.CreateDbContext<BillingTableContext>(configuration, "BillingTables");
+using var viewContext = SecureContextFactory.CreateDbContext<BillingViewContext>(configuration, "BillingViews");
 
 var customer = context.Model.FindEntityType(typeof(Customer))!;
 var customerPublicId = customer.FindProperty(nameof(Customer.PublicId))!;
@@ -33,20 +40,38 @@ var invoice = context.Model.FindEntityType(typeof(Invoice))!;
 var number = invoice.FindProperty(nameof(Invoice.Number))!;
 var total = invoice.FindProperty(nameof(Invoice.Total))!;
 var publicId = invoice.FindProperty(nameof(Invoice.PublicId))!;
-var id = invoice.FindPrimaryKey()!.Properties.Single();
 var customerId = invoice.FindProperty(nameof(Invoice.CustomerId))!;
 var customerForeignKey = invoice.GetForeignKeys().Single();
+var product = context.Model.FindEntityType(typeof(Product))!;
 var line = context.Model.FindEntityType(typeof(InvoiceLine))!;
-var summary = context.Model.FindEntityType(typeof(InvoiceListItem))!;
-var lineSummary = context.Model.FindEntityType(typeof(InvoiceLineListItem))!;
+var productId = line.FindProperty(nameof(InvoiceLine.ProductId))!;
+var productForeignKey = line.GetForeignKeys().Single(fk => fk.PrincipalEntityType == product);
+var summary = viewContext.Model.FindEntityType(typeof(InvoiceListItem))!;
+var lineSummary = viewContext.Model.FindEntityType(typeof(InvoiceLineListItem))!;
 var sql = context.Database.GenerateCreateScript();
 
+if (context.Model.GetEntityTypes().Count() != 6 || context.Model.GetEntityTypes().Any(entity => entity.GetViewName() != null) ||
+    viewContext.Model.GetEntityTypes().Count() != 2 || viewContext.Model.GetEntityTypes().Any(entity => entity.GetTableName() != null) ||
+    context.Model.FindEntityType(typeof(InvoiceListItem)) != null || viewContext.Model.FindEntityType(typeof(Invoice)) != null)
+    throw new InvalidOperationException($"Unexpected table or view context boundary for {provider}.");
+
+foreach (var table in context.Model.GetEntityTypes().Where(entity => entity.GetTableName() != null))
+{
+    var key = table.FindPrimaryKey()!.Properties.Single();
+    var lastChanged = table.FindProperty("LastChanged")!;
+    if (key.Name != "Id" || key.ClrType != typeof(long) || key.ValueGenerated != ValueGenerated.OnAdd ||
+        lastChanged.ClrType != typeof(DateTime) || lastChanged.IsNullable || lastChanged.ValueGenerated != ValueGenerated.Never ||
+        lastChanged.FindAnnotation("EfBoost:LastChangedUtc")?.Value is not true ||
+        !table.GetIndexes().Any(index => !index.IsUnique && index.Properties.SequenceEqual([lastChanged, key])))
+        throw new InvalidOperationException($"Unexpected table identity or delta index for {table.Name} on {provider}.");
+}
+
 var prefix = provider == "mysql" ? "billing_" : "";
-var expectedSchema = provider == "mysql" ? null : BillingContext.Schema;
+var expectedSchema = provider == "mysql" ? null : BillingTableContext.Schema;
 if (invoice.GetTableName() != prefix + "Invoice" || invoice.GetSchema() != expectedSchema ||
-    id.Name != nameof(Invoice.Id) || id.ClrType != typeof(long) || id.ValueGenerated != ValueGenerated.OnAdd ||
     customer.FindProperty(nameof(Customer.DisplayName))!.GetMaxLength() != 256 ||
     customerPublicId.ValueGenerated != ValueGenerated.Never || customerPublicId.GetDefaultValueSql() != null ||
+    !customer.GetIndexes().Any(index => index.IsUnique && index.Properties.SequenceEqual([customerPublicId])) ||
     number.GetMaxLength() != 50 || total.GetPrecision() != 19 || total.GetScale() != 4 ||
     !invoice.GetIndexes().Any(index => index.IsUnique && index.Properties.SequenceEqual([number])) ||
     publicId.ValueGenerated != ValueGenerated.Never || publicId.GetDefaultValueSql() != null ||
@@ -56,7 +81,11 @@ if (invoice.GetTableName() != prefix + "Invoice" || invoice.GetSchema() != expec
     customerForeignKey.DeleteBehavior != DeleteBehavior.Restrict ||
     !invoice.GetIndexes().Any(index => !index.IsUnique && index.Properties.SequenceEqual([customerId])) ||
     context.Model.GetEntityTypes().SelectMany(entity => entity.GetProperties()).Any(property => property.IsConcurrencyToken) ||
-    !line.FindPrimaryKey()!.Properties.Select(property => property.Name).SequenceEqual(["InvoiceId", "LineNo"]) ||
+    !product.GetIndexes().Any(index => index.IsUnique && index.Properties.Select(property => property.Name).SequenceEqual(["Code"])) ||
+    !line.GetIndexes().Any(index => index.IsUnique && index.Properties.Select(property => property.Name).SequenceEqual(["InvoiceId", "LineNo"])) ||
+    productId.IsShadowProperty() || !productForeignKey.Properties.SequenceEqual([productId]) || productForeignKey.IsRequired ||
+    productForeignKey.PrincipalKey.Properties.Single().Name != nameof(Product.Id) ||
+    !line.GetIndexes().Any(index => !index.IsUnique && index.Properties.SequenceEqual([productId])) ||
     summary.GetTableName() != null || summary.GetViewName() != prefix + "InvoiceListItem" || summary.GetViewSchema() != expectedSchema ||
     summary.FindPrimaryKey()!.Properties.Single().Name != nameof(InvoiceListItem.PublicId) ||
     lineSummary.GetTableName() != null || lineSummary.GetViewName() != prefix + "InvoiceLineListItem" ||
