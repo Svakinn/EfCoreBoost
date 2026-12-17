@@ -2,11 +2,6 @@
 using Microsoft.OData;
 using Microsoft.AspNetCore.OData.Query;
 using Microsoft.OData.Edm;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace EfCore.Boost.DbRepo.OData
 {
@@ -32,7 +27,6 @@ namespace EfCore.Boost.DbRepo.OData
         {
             if (node is ResourceRangeVariableReferenceNode)
                 return string.Empty;
-
             var (source, name) = node switch
             {
                 SingleValuePropertyAccessNode property => (property.Source, property.Property.Name),
@@ -44,7 +38,6 @@ namespace EfCore.Boost.DbRepo.OData
             };
             if (source == null)
                 return null;
-
             var parent = OrderByPath(source);
             if (parent == null)
                 return null;
@@ -54,20 +47,15 @@ namespace EfCore.Boost.DbRepo.OData
         internal static void ExtractIncludePaths(IEnumerable<SelectItem> items, HashSet<string> includes, HashSet<string>? allowedSet, int maxDepth, List<string> report, string? prefix = null, int depth = 0)
         {
             if (depth >= maxDepth) { AddReport(report, "ExpandIgnored.MaxDepth"); return; }
-
             foreach (var si in items)
             {
                 if (si is not ExpandedNavigationSelectItem ex) continue;
                 if (HasAnyInnerOptions(ex)) { AddReport(report, "ExpandIgnored.InnerOptions"); continue; }
-
-                var segs = GetNavSegments(ex.PathToNavigationProperty);
-                if (segs.Count == 0) { AddReport(report, "ExpandIgnored.NoNavSegments"); continue; }
-
-                var full = JoinPath(prefix, segs);
-                if (!IsExpandAllowed(full, segs, allowedSet)) { AddReport(report, "ExpandIgnored.NotAllowed"); continue; }
-
+                var segments = GetNavSegments(ex.PathToNavigationProperty);
+                if (segments.Count == 0) { AddReport(report, "ExpandIgnored.NoNavSegments"); continue; }
+                var full = JoinPath(prefix, segments);
+                if (!IsExpandAllowed(full, segments, allowedSet)) { AddReport(report, "ExpandIgnored.NotAllowed"); continue; }
                 includes.Add(full);
-
                 var nested = ex.SelectAndExpand?.SelectedItems;
                 if (nested != null)
                 {
@@ -80,7 +68,7 @@ namespace EfCore.Boost.DbRepo.OData
 
         internal static bool HasAnyInnerOptions(ExpandedNavigationSelectItem ex)
         {
-            // Include-mode: treat any non-trivial nested select/expand as "inner options" and ignore this expand item
+            // Include-mode: treat any non-trivial nested select/expanding as "inner options" and ignore this expanded item
             // Conservative by design; you can relax later if needed.
             var sae = ex.SelectAndExpand;
             if (sae == null) return false;
@@ -120,8 +108,7 @@ namespace EfCore.Boost.DbRepo.OData
         {
             if (!policy.AllowSelect && !string.IsNullOrWhiteSpace(option.RawSelect))
                 ProjectionViolation(report, "SelectNotAllowed", "$select is disabled by the query policy.");
-            ValidateProjection(option.SelectExpandClause, policy, BuildAllowSet(policy.AllowedExpand), BuildAllowSet(policy.AllowedOrderBy),
-                null, 0, report);
+            ValidateProjection(option.SelectExpandClause, policy, BuildAllowSet(policy.AllowedExpand), BuildAllowSet(policy.AllowedOrderBy), null, 0, report);
         }
 
         private static void ValidateProjection(SelectExpandClause clause, ODataPolicy policy, HashSet<string>? allowedExpand,
@@ -163,8 +150,7 @@ namespace EfCore.Boost.DbRepo.OData
             }
         }
 
-        private static void ValidateNestedOptions(FilterClause? filter, OrderByClause? orderBy, long? top, bool countRequested,
-            ODataPolicy policy, HashSet<string>? allowedOrderBy, List<string>? report)
+        private static void ValidateNestedOptions(FilterClause? filter, OrderByClause? orderBy, long? top, bool countRequested, ODataPolicy policy, HashSet<string>? allowedOrderBy, List<string>? report)
         {
             if (filter != null && !policy.AllowFilter)
                 ProjectionViolation(report, "FilterNotAllowed.Nested", "Nested $filter is disabled by the query policy.");
@@ -205,12 +191,10 @@ namespace EfCore.Boost.DbRepo.OData
                 if (ex.OrderByOption != null) report.Add($"ExpandInnerOrderByIgnored:{path}");
                 if (ex.TopOption != null) report.Add($"ExpandInnerTopIgnored:{path}");
                 if (ex.SkipOption != null) report.Add($"ExpandInnerSkipIgnored:{path}");
-                if (ex.SelectAndExpand != null)
-                {
-                    // nested $select/$expand
-                    report.Add($"ExpandInnerSelectExpandPresent:{path}");
-                    ReportNestedExpandOptions(ex.SelectAndExpand, report, path);
-                }
+                if (ex.SelectAndExpand == null) continue;
+                // nested $select/$expand
+                report.Add($"ExpandInnerSelectExpandPresent:{path}");
+                ReportNestedExpandOptions(ex.SelectAndExpand, report, path);
             }
         }
     }

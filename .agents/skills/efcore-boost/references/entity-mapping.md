@@ -4,7 +4,7 @@
 
 Confirm the intended providers and versions. Use a shared model that expresses keys, relationships, nullability, string length, numeric precision, defaults and delete behavior through Boost attributes or standard EF Core configuration. Compare the effective model and generated DDL for each target. The same rules can use different physical types, object names and migration SQL. [Provider differences](providers.md) · [Database lifecycle](database-lifecycle.md)
 
-For new writes, assign ordinary stored values in .NET. Set dates such as `LastChanged` or `CreatedAt` from the application's UTC clock. Use database generation for database-assigned IDs and shared allocation or coordination, such as a sequence or a database-backed semaphore. An existing database-owned timestamp contract can use `[DbDefaultCurrentUtc]` for its insert default where the installed release supports it. Preserve existing generation behavior during a mapping-only refactor. [Attribute contracts](attributes.md) · [Change timestamps](delta-replication.md)
+For new writes, assign ordinary stored values in .NET. Set dates such as `LastChanged` or `CreatedAt` from the application's UTC clock. Use database generation for database-assigned IDs and shared allocation or coordination, such as a sequence or a database-backed semaphore. An explicit database-owned timestamp contract can use `[DbDefaultCurrentUtc]` for its insert default. Preserve existing generation behavior during a mapping-only refactor. [Attribute contracts](attributes.md) · [Change timestamps](delta-replication.md)
 
 Keep native type names, raw default and computed SQL, provider-specific identity or sequence options, and native concurrency tokens out of shared configuration by default. Use a Boost string attribute or an explicit maximum length for a bounded string and `[Money]` when its precision fits the amount. When a feature needs provider-specific configuration or migration SQL, isolate it and document the behavior every supported target must preserve. [Provider differences](providers.md)
 
@@ -12,7 +12,7 @@ Keep native type names, raw default and computed SQL, provider-specific identity
 
 When the user specifically requests Clean Architecture with entity classes that double as DTOs, keep EF Core and Boost persistence references and attributes out of the shared model project. Put the mappings in the persistence context's `OnModelCreating`. If the project already uses `IEntityTypeConfiguration<T>` classes, apply them from `OnModelCreating` before calling `ApplyEfBoostConventions`.
 
-Use the Boost Fluent equivalent for the same intent, such as `HasDbAutoUid()` for a generated numeric key, `HasStrMed()` for a medium-length string, and `HasPurposeMoney()` for a monetary amount. Use standard EF Fluent configuration for features such as indexes, composite keys and relationships. Keep the API's serialization and input binding contract when moving persistence mappings, including which identifiers it exposes.
+Use the Boost Fluent equivalent for the same intent, such as `HasDbAutoUid()` for a generated numeric key, `HasStrMed()` for a medium-length string, `HasPurposeMoney()` for a monetary amount, `HasDbGuid()` for a database-generated GUID default and `HasDbSchema(schema, table)` for an explicit schema and table name. Use standard EF Fluent configuration for features such as indexes, composite keys and relationships. Keep the API's serialization and input binding contract when moving persistence mappings, including which identifiers it exposes.
 
 In the shared model project, an invoice that clients address by `PublicId` can use this type:
 
@@ -55,7 +55,7 @@ public sealed class InvoiceContext(DbContextOptions<InvoiceContext> options) : D
 }
 ```
 
-When converting an existing mapping, compare the effective model and migration SQL before and after for the installed Boost version. If a Boost Fluent method has a version-specific gap, use a verified Fluent override in the persistence project or report the limitation. Check interceptor behavior separately when the mapping depends on it. [Verified mapping differences](getting-started.md#verified-mapping-differences) · [Schema equivalence](review-checklist.md#verify-schema-equivalence)
+When converting an existing mapping, compare the effective model and migration SQL before and after. Verify provider-specific defaults, schema and object names, keys, generation and delete behavior. Check interceptor behavior separately when the mapping depends on it. [Schema equivalence](review-checklist.md#verify-schema-equivalence)
 
 ## Tables and keys
 
@@ -65,9 +65,16 @@ A normal EF Core `DbContext` must discover each mapped type through a `DbSet<T>`
 - **Change timestamp.** Give each new table an indexed UTC `DateTime LastChanged`. Use `[LastChangedUtc]` or `HasPurposeLastChangedUtc()` to express its purpose, and stamp it explicitly on every insert and update. Pair the timestamp with the table key in the index for deterministic delta pages. [Change timestamps and delta replication](delta-replication.md)
 - **Public API identifiers.** For an entity that API clients need to address independently, add a stable `Guid PublicId` initialized with `Guid.NewGuid()` and enforce uniqueness with a unique index. Keep the numeric primary key and foreign keys for relationships. The [billing example](../assets/billing/Entities.cs.txt) gives `Invoice` a public ID and identifies `InvoiceLine` within its invoice. Apply authorization and tenancy or ownership checks for public lookups.
 - If the primary key itself must be a GUID, use `public Guid Id { get; set; } = Guid.NewGuid();` with standard `[DatabaseGenerated(DatabaseGeneratedOption.None)]` so EF treats the value as app-assigned. EF discovers `Id` as the key. Use `[DbGuid]` only when a database default is required. For a database-generated GUID primary key, pair it with `[Key]` and verify the provider DDL. [Attribute contracts](attributes.md) · [Provider defaults](providers.md)
-- **EF conventions.** EF can discover `Id` or `<Type>Id` as the key and infer on-add generation for single-column numeric and GUID primary keys. Use `[DatabaseGenerated(DatabaseGeneratedOption.None)]` or `ValueGeneratedNever()` for assigned keys. `[DbAutoUid]` configures a single-column key.
+- **Single-column keys.** `[DbAutoUid]` declares the key and configures database generation for the usual numeric `Id`. For another explicit single-column key, put `[Key]` on the property. EF can also discover `Id` or `<Type>Id` by convention and infer on-add generation for single-column numeric and GUID keys. Set `[DatabaseGenerated(DatabaseGeneratedOption.None)]` or `ValueGeneratedNever()` when the application assigns a key that EF would otherwise generate.
 - Use standard `[Column("physical_name")]` for an explicit column name. Prefer Boost's `[DbSchema("schema", "physical_table")]` for explicit object names across providers. A mapping renaming an entity class or changing the default schema can change a database object's name.
-- Use standard `[Index]` for ordinary indexes and specify uniqueness only when it is a data invariant. Unique and nullable semantics, collations, partial/filtered indexes and check constraints need provider review. Configure unsupported facets in a focused Fluent block, or through the project's existing configuration classes.
+
+### Secondary indexes
+
+Put each intentional secondary index on its own line above the table class using EF Core `[Index]` with `nameof` and the properties in index order. Use `IsUnique = true` when uniqueness is a data invariant. Rely on the unique index backing the primary key for lookups on the key itself. The billing `Invoice` shows unique indexes alongside a property-level `[DbAutoUid]` key. [Invoice example](../assets/billing/Entities.cs.txt)
+
+When switching to Fluent mapping, express the same key and indexes with builder calls. Replace `[Index(nameof(PublicId), IsUnique = true)]` with `entity.HasIndex(row => row.PublicId).IsUnique()`. Replace `[DbAutoUid]` on a generated numeric `Id` with `entity.Property(row => row.Id).HasDbAutoUid()`. Call `ApplyEfBoostConventions` after registering the Fluent mappings. [Fluent mapping example](#fluent-mapping-for-entities-used-as-dtos)
+
+In an attribute-based model, use Fluent configuration for index features such as filters. Review nullable unique indexes, collations, check constraints and provider-specific facets against each target. When moving an existing index declaration, compare the effective model and DDL to preserve its name, columns, ordering, uniqueness and provider-specific options. [Schema equivalence](review-checklist.md#verify-schema-equivalence)
 
 ### Composite keys
 
@@ -83,6 +90,7 @@ using EfCore.Boost.Model.Attributes;
 using Microsoft.EntityFrameworkCore;
 
 [PrimaryKey(nameof(Id), nameof(IdStr))]
+[Index(nameof(LastChanged), nameof(Id), nameof(IdStr))]
 [DbSchema("billing", "CustomerTransactions")]
 public sealed class CustomerTransaction
 {
@@ -91,6 +99,9 @@ public sealed class CustomerTransaction
 
     [StrCode, Column(Order = 1)]
     public required string IdStr { get; set; }
+
+    [LastChangedUtc]
+    public required DateTime LastChanged { get; set; }
 }
 ```
 
@@ -98,7 +109,7 @@ Verify member order in `FindPrimaryKey().Properties` and in the generated primar
 
 ## One-to-many relationships
 
-For a simple master-detail relationship, declare the collection on the principal, the FK scalar on the dependent, and standard `[ForeignKey(nameof(ParentId))]` on the dependent navigation. Match the FK scalar's type to the principal key. The nonnullable `long ParentId` makes the relationship required. The nullable `Catalog` navigation can represent an unloaded principal. Use `long?` for an optional relationship to a `long` key. EF usually creates an index on an FK by convention. Use a class-level `[Index]` when you want the index visible in the entity.
+For a simple master-detail relationship, declare the collection on the principal, the FK scalar on the dependent, and standard `[ForeignKey(nameof(ParentId))]` on the dependent navigation. Match the FK scalar's type to the principal key. The nonnullable `long ParentId` makes the relationship required. The nullable `Catalog` navigation can represent an unloaded principal. Use `long?` for an optional relationship to a `long` key. EF usually creates an index on an FK by convention. Declare a class-level `[Index]` when the FK index is part of the explicit table design.
 
 ```csharp
 using System.ComponentModel.DataAnnotations.Schema;
@@ -133,7 +144,7 @@ public sealed class CatalogItem
 
 Use focused Fluent configuration for relationships that need composite FKs, alternate principal keys or other settings that the annotations do not cover. If moving a relationship out of `OnModelCreating`, preserve the principal key, FK column names and order, requiredness, index, constraint name and delete behavior. Remove the equivalent Fluent relationship configuration and inspect the model for shadow FKs or duplicate relationships.
 
-Ordinary relationships default to restriction under Boost. Place `[CascadeDelete]` on the dependent-to-principal navigation only when the relationship requires it. Ownership retains EF's ownership behavior. Newer builds honor `[NoCascadeDelete]` on the same navigation and preserve explicit Fluent behavior. In older releases, a late Fluent override may be required because the global pass can overwrite an earlier setting. Verify both the FK DDL and behavior with tracked dependents. EF may set a nullable FK to null when the principal is removed.
+Ordinary relationships default to restriction under Boost. Place `[CascadeDelete]` on the dependent-to-principal navigation only when the relationship requires it. Use `[NoCascadeDelete]` there for explicit restriction. Choose one marker per relationship. With no marker, Boost preserves explicit EF Fluent delete behavior. Ownership retains EF's ownership behavior. Verify both the FK DDL and behavior with tracked dependents. EF may set a nullable FK to null when the principal is removed.
 
 ## Value mappings
 
@@ -148,7 +159,7 @@ Add a revision column only when a concrete operation needs stale-write protectio
 - **Selected operations.** Prefer `[AutoIncrement]` on a single `long Revision` property. The Boost interceptor advances it on tracked updates and the application chooses where to check the revision. Send the value read when the editor opens back with the save request. Use an atomic conditional write and handle a stale or missing row through the application's normal conflict flow.
 - **Automatic EF checks.** Use `[AutoIncrementConcurrency]` on one nonnullable `int` or `long` when every tracked `SaveChanges` update and delete for the entity should check the original token. EF applies the check as part of the model and throws `DbUpdateConcurrencyException` on a mismatch. For detached edits, use the token the client originally read as EF's original value. Set-based, bulk and raw SQL writes need explicit version handling. Initial zero is valid in either Boost mode. [EF concurrency](https://learn.microsoft.com/en-us/ef/core/saving/concurrency)
 
-Both Boost modes use `AutoIncrementConcurrencyInterceptor` for tracked updates. Register it when supplying your own context options. For Fluent-only mappings, verify that the installed release reads the revision annotation. [Context and interceptors](context-and-di.md)
+Both Boost modes use `AutoIncrementConcurrencyInterceptor` for tracked updates. Register it when supplying your own context options. The Fluent equivalents `HasAutoIncrement()` and `HasAutoIncrementConcurrency()` set the model annotations used by the interceptor. Verify the revision behavior on tracked updates. [Context and interceptors](context-and-di.md)
 
 For a manual check, start with an authorized query from the write UoW. In this example the predicate checks the expected revision and advances it in the same statement as the edit.
 

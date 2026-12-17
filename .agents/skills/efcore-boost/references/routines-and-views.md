@@ -16,7 +16,7 @@ public sealed class InvoiceLineSummary
 }
 ```
 
-Expose a keyed view as an EF `DbSet<T>` and through `EfReadRepo<T>`. For Fluent mapping, use `HasViewKey(nameof(...)).ToView(name, schema)` where the installed package preserves explicit view mapping, or apply a targeted EF mapping after the Boost pass and verify the table mapping is removed. Keyless EF views are suitable for query-only cases where no unique key exists. A keyless result cannot use repository key lookup.
+Expose a keyed view as an EF `DbSet<T>` and through `EfReadRepo<T>`. For Fluent mapping, use `HasViewKey(nameof(...)).ToView(name, schema)` before applying Boost conventions. Verify the finalized view name, key, MySQL prefix where applicable, and that the entity has only a view mapping. Keyless EF views are suitable for query-only cases where no unique key exists. A keyless result cannot use repository key lookup.
 
 ## Public query view
 
