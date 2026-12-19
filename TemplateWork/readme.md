@@ -9,6 +9,10 @@ This solution was generated using the `EfCore.Boost Simple Solution Template`. I
 - **BoostX.Api**: A demonstration ASP.NET Core Web API showcasing the model.
 - **BoostX.Test**: Integration tests using Testcontainers.
 
+## AI-assisted development
+
+The published .NET 10 templates generate the EfCore.Boost skill at `.agents/skills/efcore-boost/` in the project or solution root. Open that folder in Codex and ask the agent to use the skill to implement your application's data access layer. This repository's working template uses the shared canonical skill. See the [AI skills guide](https://github.com/Svakinn/EfCoreBoost/blob/net10/docs/AISkills.md).
+
 # Getting Started
 
 After generating the project from the template, follow these basic steps to get up and running.

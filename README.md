@@ -237,7 +237,7 @@ dotnet add package EfCore.Boost --version 8.0.5
 or
 dotnet add package EfCore.Boost --version 9.0.5
 or
-dotnet add package EfCore.Boost --version 10.0.5
+dotnet add package EfCore.Boost --version 10.0.8
 ```
 
 ---
@@ -276,7 +276,9 @@ For direct setup, use the solution template:
 dotnet new install EfCore.Boost.Template.Simple.Solution@8.0.5
 dotnet new boostsimplesolution -n YourProjectName
 ```
-for .net 8 projects, or replace with @9.0.5 or @10.0.5 for .net 9 or 10 projects.
+for .net 8 projects, or replace with @9.0.5 or @10.0.8 for .net 9 or 10 projects.
+
+The .NET 10 templates from version 10.0.8 include the EfCore.Boost skill in the generated project's `.agents/skills/efcore-boost/` folder.
 
 Specify **--Schema** or **--Context** f you want to customize the default schema name or your db context name.
 

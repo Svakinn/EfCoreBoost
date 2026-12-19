@@ -7,6 +7,10 @@ This project was generated using the `EfCore.Boost Simple Template`. It provides
 - **BoostX.Model**: Contains the `BoostCTX` class, entity models, and Unit of Work (UoW) logic.
 - **BoostX.Migrate**: A console utility for database deployment, schema management, and data import.
 
+## AI-assisted development
+
+The generated root contains the [EfCore.Boost skill](.agents/skills/efcore-boost/SKILL.md). Open the project folder in Codex and ask the agent to use the skill to implement your data access layer. See the [AI skills guide](https://github.com/Svakinn/EfCoreBoost/blob/net10/docs/AISkills.md) for other supported agents.
+
 # Getting Started
 
 After generating the project from the template, follow these basic steps to get up and running.

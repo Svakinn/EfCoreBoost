@@ -4,6 +4,8 @@ This guide explains how to install and use the templates for **EfCore.Boost**. T
 
 Their project structure, separate migration tool and multi-provider SQL generation workflow are deliberate design choices. You can adapt the generated projects to your own architecture and deployment process. The [design philosophy](../DesignPhilosophy.md#templates-and-the-database-lifecycle) explains these choices and their trade-offs. The [AI skills guide](../AISkills.md) explains how to direct an agent when generating or adapting a project.
 
+Starting with version 10.0.8, the .NET 10 template packages include the complete EfCore.Boost skill under `.agents/skills/efcore-boost/` in the generated root. Open the project or solution folder in Codex to use the included skill for modeling, migrations, data access and tests.
+
 ## Installation
 
 Both templates are distributed via NuGet. You can install them using the .NET CLI:

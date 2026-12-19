@@ -21,6 +21,13 @@ You can also use it to create a fresh solution, configure your database, and the
 - **BoostX.Api**: A demonstration ASP.NET Core Web API project showcasing the Unit of Work pattern, OData-style querying, and background processing using **EfCore.Boost**.
 - **BoostX.Test**: A comprehensive test project using **Testcontainers** to run integration tests against real database instances (PostgreSQL, SQL Server, MySQL).
 - Pre-configured patterns for schema names, normalized `DbContext` naming, and SQL deployment script generation.
+- The complete EfCore.Boost AI coding skill, generated with the solution.
+
+## AI-assisted development
+
+The .NET 10 template includes the project-local EfCore.Boost skill at `.agents/skills/efcore-boost/`. It guides AI coding agents in database design, provider-aware mappings, data access, migrations, deployment and testing. Open the generated solution in Codex and ask it to use the skill to implement your application. For Claude Code and other agents, see the [AI skills guide](https://github.com/Svakinn/EfCoreBoost/blob/net10/docs/AISkills.md) for setup and invocation.
+
+> Build an inventory application with a Web API. Use the EfCore.Boost skill to generate the data access layer, and use SQL Server as the database.
 
 ## Getting Started
 

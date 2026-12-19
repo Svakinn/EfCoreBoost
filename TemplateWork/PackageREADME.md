@@ -11,6 +11,11 @@ The template generates a minimal, ready-to-use solution with Model and Migrate p
 - **BoostX.Model**: Contains the `DbContext`, entity models, and Unit of Work logic.
 - **BoostX.Migrate**: A console utility for database schema management, multi-provider migrations (SQL Server, PostgreSQL, MySQL), and seed data management.
 - Pre-configured patterns for schema names, normalized `DbContext` naming, and SQL deployment script generation.
+- The complete EfCore.Boost AI coding skill, included in the .NET 10 template package.
+
+## AI-assisted development
+
+The generated project includes `.agents/skills/efcore-boost/`. Open it with Codex and ask the agent to use the skill for database design, data access and migrations. See the [AI skills guide](https://github.com/Svakinn/EfCoreBoost/blob/net10/docs/AISkills.md) for more examples and setup instructions.
 
 ## Getting Started
 

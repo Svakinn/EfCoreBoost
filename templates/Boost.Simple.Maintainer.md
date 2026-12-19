@@ -36,15 +36,15 @@ The `template.json` file uses several symbols to handle `DbContext` naming logic
 
 ## Installation for Local Development
 
-To install the template from the local folder for testing:
+Pack the template first so the test package includes the canonical EfCore.Boost skill. Install the resulting package into a separate template cache for release verification:
 
 ```powershell
-dotnet new install .\templates\Boost.Simple
+dotnet new install .\artifacts\EfCore.Boost.Template.Simple.10.0.8.nupkg --debug:custom-hive .\artifacts\template-test-cache
 ```
 
 To uninstall:
 ```powershell
-dotnet new uninstall .\templates\Boost.Simple
+dotnet new uninstall EfCore.Boost.Template.Simple --debug:custom-hive .\artifacts\template-test-cache
 ```
 
 ## Packaging
@@ -55,13 +55,15 @@ To produce the NuGet template package (`.nupkg`):
 dotnet pack .\templates\Boost.Simple\Boost.Simple.Template.csproj -o .\artifacts
 ```
 
-The resulting package `EfCore.Boost.Template.Simple.1.0.0.nupkg` will be located in the `artifacts` directory.
+The resulting package `EfCore.Boost.Template.Simple.10.0.8.nupkg` will be located in the `artifacts` directory for this release.
 
 For the solution template, we pack like this:
 
 ```powershell
 dotnet pack .\templates\Boost.Simple.Solution\EfCore.Boost.Template.Simple.Solution.csproj -o .\artifacts
 ```
+
+Both packages include the complete `.agents/skills/efcore-boost/` directory from the repository root. The template configurations copy these files literally. Keep the skill source in its canonical location and verify that the generated copies match it byte-for-byte.
 
 ## Testing the Template
 
@@ -70,12 +72,13 @@ dotnet pack .\templates\Boost.Simple.Solution\EfCore.Boost.Template.Simple.Solut
     ```powershell
     mkdir test_gen
     cd test_gen
-    dotnet new boostsimple -n TestApp --Schema myschema --Context SalesDb
+    dotnet new boostsimple -n TestApp --Schema myschema --Context SalesDb --debug:custom-hive ..\artifacts\template-test-cache
     ```
 3.  Verify the generated project structure:
     - `TestApp.Model` and `TestApp.Migrate` folders.
     - `SalesDbContext.cs` inside `TestApp.Model`.
     - `DefaultSchemaName = "myschema"` inside `SalesDbContext.cs`.
+    - `.agents/skills/efcore-boost/SKILL.md` beside the generated projects, with all references and assets.
 4.  Build the projects:
     ```powershell
     cd TestApp.Migrate

@@ -18,6 +18,13 @@ This will create the two projects in a new folder, after which you can open the 
 - **BoostX.Model**: Contains the `DbContext`, entity models, and Unit of Work logic.
 - **BoostX.Migrate**: A console utility for database schema management, multi-provider migrations (SQL Server, PostgreSQL, MySQL), and seed data management.
 - Pre-configured patterns for schema names, normalized `DbContext` naming, and SQL deployment script generation.
+- The complete EfCore.Boost AI coding skill, generated with the project.
+
+## AI-assisted development
+
+The .NET 10 template includes the project-local EfCore.Boost skill at `.agents/skills/efcore-boost/`. It guides AI coding agents in database design, provider-aware mappings, data access, migrations and verification. Open the generated project in Codex and ask it to use the skill to implement your application. For Claude Code and other agents, see the [AI skills guide](https://github.com/Svakinn/EfCoreBoost/blob/net10/docs/AISkills.md) for setup and invocation.
+
+> Use the EfCore.Boost skill to generate the data access layer for a rental business. Use PostgreSQL as the database.
 
 ## Getting Started
 

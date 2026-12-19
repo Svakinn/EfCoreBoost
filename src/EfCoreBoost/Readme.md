@@ -114,6 +114,14 @@ dotnet add package EfCore.Boost
 
 ## 🚀 Quick Start
 
+### AI-assisted development
+
+EfCore.Boost provides an [AI coding skill](https://github.com/Svakinn/EfCoreBoost/blob/net10/docs/AISkills.md) for agents such as Codex and Claude Code. It guides database design, provider-aware mappings, data access, migrations and testing. The skill adapts Boost's preferred patterns to your application requirements and project conventions.
+
+The .NET 10 templates include a project-local copy of the skill. For an existing application, follow the AI skills guide to install a copy compatible with your Boost version.
+
+> Use the EfCore.Boost skill to generate the data access layer for an equipment rental application. Use PostgreSQL as the database.
+
 ### Start with a Template (Recommended)
 
 The easiest way to get started with EfCore.Boost is to use the solution template:

@@ -19,9 +19,10 @@
         Designed for consistent cross-database behavior (SQL Server/Azure, PostgreSQL, MySQL) using conventions and explicit safety boundaries.    
     </Description>
     <PackageReleaseNotes>
-Bugfix: Patched to not stack up connections when SaveChanesAndNew is used frequently to get new fresh contexts.
+When executing shaped OData queryes, security policy is enforced. 
+Concurrency detection bugfix.
     </PackageReleaseNotes>
-    <PackageTags>efcore;ef-core;repository;uow;database;cross-database;cross-platform;multi-database;portable;cross-platform;provider-agnostic;odata;bulk-operations;mysql;postgres;sql-server;azure-sql;entity-framework;dotnet;ef-core-migrations;EntityFrameworkCore</PackageTags>
+    <PackageTags>efcore;ef-core;agent-skills;ai-skills;repository;uow;database;cross-database;cross-platform;multi-database;portable;provider-agnostic;odata;bulk-operations;mysql;postgres;sql-server;azure-sql;entity-framework;dotnet;ef-core-migrations;EntityFrameworkCore</PackageTags>
     <Copyright>© 2026 Sveinn S. Erlendsson</Copyright>  
 	  <PackageIcon>icon.png</PackageIcon>
 	  <PackageReadmeFile>README.md</PackageReadmeFile>

@@ -1,11 +1,15 @@
 # BoostX Generated Project
 
-This solution was generated using the `EfCore.Boost Simple Solution Template`. It provides a clean, four-project architecture for building and maintaining an Entity Framework Core data model, its migrations, an API, and tests.
+This project set was generated using the `EfCore.Boost Simple Template`. It provides a two-project architecture for building and maintaining an Entity Framework Core data model and its migrations.
 
 ## Generated Projects
 
 - **BoostX.Model**: Contains the `BoostCTX` class, entity models, and Unit of Work (UoW) logic.
 - **BoostX.Migrate**: A console utility for database deployment, schema management, and data import.
+
+## AI-assisted development
+
+The generated root contains the [EfCore.Boost skill](.agents/skills/efcore-boost/SKILL.md). Open the project folder in Codex and ask the agent to use the skill to implement your application's database and data access layer. See the [AI skills guide](https://github.com/Svakinn/EfCoreBoost/blob/net10/docs/AISkills.md) for other supported agents.
 
 # Getting Started
 
